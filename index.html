@@ -190,21 +190,35 @@ $("hideVisited").onchange = render;
 $("reload").onclick = download;
 
 // ===== 6. SYNC LINK =====
-// The link is this page's address followed by #ticks=node123,way456,...
-// Opening or pasting it ADDS those ticks to the ones already saved here.
+// The link is this page's address followed by something like #ticks=N2j4W9x0
+// Each tick is a capital letter (N = node, W = way, R = relation, M = my
+// marker) then its number in base 36 (0-9 then a-z), which is shorter.
+const TYPES = { N: "node", W: "way", R: "relation" };
+// Your own markers have no number, so make a short one from the name
+const nameCode = name => [...name].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0, 0).toString(36);
+
+function shorten(id) {                       // "node123" -> "N3f"
+  if (id.startsWith("mine:")) return "M" + nameCode(id.slice(5));
+  const [, type, number] = id.match(/^([a-z]+)(\d+)$/);
+  return type[0].toUpperCase() + Number(number).toString(36);
+}
+function expand(code) {                      // "N3f" -> "node123"
+  const letter = code[0], rest = code.slice(1);
+  if (letter !== "M") return TYPES[letter] + parseInt(rest, 36);
+  const mine = MY_PLACES.find(p => nameCode(p.name) === rest);
+  return mine && "mine:" + mine.name;
+}
+
+// Opening or pasting a link ADDS its ticks to the ones already saved here
 function addTicks(link) {
-  const list = link.split("#ticks=")[1];
-  if (list === undefined) return say("That isn't a sync link.");
-  try {
-    const codes = list.trim().split(",").filter(Boolean).map(decodeURIComponent);
-    const before = visited.size;
-    codes.forEach(code => visited.add(code));
-    save("visited", [...visited]);
-    say(`Sync link loaded: ${visited.size - before} new ticks.`);
-    render();
-  } catch {
-    say("That link looks cut off. Try copying it again.");
-  }
+  // Capital letters mark where each tick starts, so no commas are needed
+  const codes = link.split("#ticks=")[1]?.match(/[NWRM][0-9a-z]+/g);
+  if (!codes) return say("No ticks found in that link.");
+  const before = visited.size;
+  codes.map(expand).filter(Boolean).forEach(id => visited.add(id));
+  save("visited", [...visited]);
+  say(`Sync link loaded: ${visited.size - before} new ticks.`);
+  render();
 }
 
 // If the page was opened from a sync link, load it and tidy the address
@@ -216,7 +230,7 @@ function checkAddress() {
 window.onhashchange = checkAddress;   // link opened in a tab that's already here
 
 $("copyLink").onclick = async () => {
-  const link = location.href.split("#")[0] + "#ticks=" + [...visited].map(encodeURIComponent).join(",");
+  const link = location.href.split("#")[0] + "#ticks=" + [...visited].map(shorten).join("");
   try {
     await navigator.clipboard.writeText(link);
     say(`Copied a link with ${visited.size} ticks.`);
