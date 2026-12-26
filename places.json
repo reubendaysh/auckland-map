@@ -1,5 +1,5 @@
 {
-  "rules": "Give every place its own id number. Never change or reuse one, or old ticks will point at the wrong place.",
+  "rules": "Give every place its own id number. Never change or reuse one, or old ticks will point at the wrong place. wikipedia is optional: an article title, to show its main photo.",
   "categories": [
     { "name": "Attractions",         "color": "#e63946" },
     { "name": "Museums & galleries", "color": "#9d4edd" },
@@ -7,13 +7,13 @@
     { "name": "Beaches",             "color": "#ffd60a" }
   ],
   "places": [
-    { "id": 1, "name": "Sky Tower",                    "category": "Attractions",         "lat": -36.8485, "lng": 174.7622 },
-    { "id": 2, "name": "Auckland War Memorial Museum", "category": "Museums & galleries", "lat": -36.8604, "lng": 174.7777 },
-    { "id": 3, "name": "Auckland Art Gallery",         "category": "Museums & galleries", "lat": -36.8513, "lng": 174.7665 },
-    { "id": 4, "name": "Mount Eden summit",            "category": "Lookouts",            "lat": -36.8771, "lng": 174.7645 },
-    { "id": 5, "name": "One Tree Hill",                "category": "Lookouts",            "lat": -36.9000, "lng": 174.7831 },
-    { "id": 6, "name": "Mission Bay Beach",            "category": "Beaches",             "lat": -36.8478, "lng": 174.8320 },
-    { "id": 7, "name": "Piha Beach",                   "category": "Beaches",             "lat": -36.9530, "lng": 174.4690 },
-    { "id": 8, "name": "Hobbiton Movie Set",           "category": "Attractions",         "lat": -37.8576, "lng": 175.6806 }
+    { "id": 1, "name": "Sky Tower",                    "category": "Attractions",         "lat": -36.8485, "lng": 174.7622, "wikipedia": "Sky Tower (Auckland)" },
+    { "id": 2, "name": "Auckland War Memorial Museum", "category": "Museums & galleries", "lat": -36.8604, "lng": 174.7777, "wikipedia": "Auckland War Memorial Museum" },
+    { "id": 3, "name": "Auckland Art Gallery",         "category": "Museums & galleries", "lat": -36.8513, "lng": 174.7665, "wikipedia": "Auckland Art Gallery" },
+    { "id": 4, "name": "Mount Eden summit",            "category": "Lookouts",            "lat": -36.8771, "lng": 174.7645, "wikipedia": "Maungawhau / Mount Eden" },
+    { "id": 5, "name": "One Tree Hill",                "category": "Lookouts",            "lat": -36.9000, "lng": 174.7831, "wikipedia": "Maungakiekie / One Tree Hill" },
+    { "id": 6, "name": "Mission Bay Beach",            "category": "Beaches",             "lat": -36.8478, "lng": 174.8320, "wikipedia": "Mission Bay, New Zealand" },
+    { "id": 7, "name": "Piha Beach",                   "category": "Beaches",             "lat": -36.9530, "lng": 174.4690, "wikipedia": "Piha" },
+    { "id": 8, "name": "Hobbiton Movie Set",           "category": "Attractions",         "lat": -37.8576, "lng": 175.6806, "wikipedia": "Hobbiton Movie Set" }
   ]
 }
