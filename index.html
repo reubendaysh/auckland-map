@@ -31,7 +31,6 @@
   <div id="categories"></div>
   <hr>
   <label><input type="checkbox" id="hideVisited"> Hide visited</label>
-  <button id="reload">Re-download places</button>
   <hr>
   <button id="copyLink">Copy sync link</button>
   <input id="pasteBox" placeholder="Paste a sync link here">
@@ -41,37 +40,9 @@
 <div id="map"></div>
 
 <script>
-// ===== 1. WHAT TO SHOW =====
-// One line per category. "tag" and "values" are how OpenStreetMap labels
-// things: a record shop is tagged shop=music, a cinema amenity=cinema.
-const CATEGORIES = [
-  { label: "Attractions",         color: "#e63946", tag: "tourism",  values: ["attraction"] },
-  { label: "Museums & galleries", color: "#9d4edd", tag: "tourism",  values: ["museum", "gallery"] },
-  { label: "Lookouts",            color: "#f77f00", tag: "tourism",  values: ["viewpoint"] },
-  { label: "Beaches",             color: "#ffd60a", tag: "natural",  values: ["beach"] },
-  { label: "Waterfalls",          color: "#00b4d8", tag: "waterway", values: ["waterfall"] },
-  { label: "Cinemas",             color: "#ff70a6", tag: "amenity",  values: ["cinema"] },
-  { label: "Game shops",          color: "#2dc653", tag: "shop",     values: ["video_games", "games"] },
-  { label: "Music shops",         color: "#4361ee", tag: "shop",     values: ["music", "musical_instrument"] },
-  { label: "Op shops",            color: "#8d6e53", tag: "shop",     values: ["charity", "second_hand"] },
-];
+// The places and categories live in places.json. This file is just the app.
 
-// ===== 2. YOUR OWN MARKERS =====
-// Anywhere in the world. "category" must match a label above.
-const MY_PLACES = [
-  { name: "Hobbiton Movie Set", category: "Attractions", lat: -37.8576, lng: 175.6806 },
-];
-
-// Download area: south, west, north, east edges of greater Auckland
-const AREA = "-37.30,174.15,-36.10,175.60";
-
-// Free OpenStreetMap query servers. The second is a backup.
-const SERVERS = [
-  "https://overpass-api.de/api/interpreter",
-  "https://overpass.private.coffee/api/interpreter",
-];
-
-// ===== 3. SAVING (stays in this browser) =====
+// ===== 1. SAVING (stays in this browser) =====
 const $ = id => document.getElementById(id);
 const say = text => $("message").textContent = text;
 
@@ -83,45 +54,31 @@ function save(key, value) {
   catch { say("This browser wouldn't save that."); }
 }
 
-let downloaded = load("places");
-const visited = new Set(load("visited"));
-const switchedOff = new Set();   // categories that are unticked
+let categories = [];
+let places = [];
+const visited = new Set(load("ticks"));   // id numbers of the places you've ticked
+const switchedOff = new Set();            // categories that are unticked
 
-const allPlaces = () => downloaded.concat(MY_PLACES.map(p => ({ ...p, id: "mine:" + p.name })));
-
-// ===== 4. DOWNLOADING FROM OPENSTREETMAP =====
-async function download() {
-  // Builds lines like: nwr["shop"~"^(charity|second_hand)$"]["name"];
-  const lines = CATEGORIES.map(c => `nwr["${c.tag}"~"^(${c.values.join("|")})$"]["name"];`);
-  const query = `[out:json][timeout:90][bbox:${AREA}];(${lines.join("")});out center;`;
-
-  for (const server of SERVERS) {
-    say("Downloading places, this can take a minute...");
-    try {
-      const response = await fetch(server, { method: "POST", body: new URLSearchParams({ data: query }) });
-      if (!response.ok) throw new Error("server replied " + response.status);
-      const json = await response.json();
-      if (json.remark) throw new Error(json.remark);   // e.g. the query timed out
-      downloaded = json.elements.map(toPlace);
-      say(`Downloaded ${downloaded.length} places.`);
-      save("places", downloaded);
-      render();
-      return;
-    } catch (error) {
-      say("Download failed: " + error.message);
-    }
+// ===== 2. THE PLACES LIST =====
+// Fetched every time the page opens, so edits to places.json show up
+async function loadPlaces() {
+  say("Loading places...");
+  try {
+    const response = await fetch("places.json", { cache: "no-cache" });   // check for a newer copy
+    if (!response.ok) throw new Error("server replied " + response.status);
+    const data = await response.json();
+    categories = data.categories;
+    places = data.places;
+    const repeated = new Set(places.map(p => p.id)).size < places.length;
+    say(repeated ? "Two places in places.json have the same id." : "");
+    buildSidebar();
+    render();
+  } catch (error) {
+    say("Couldn't load places.json: " + error.message);
   }
 }
 
-// Turns one OpenStreetMap result into the small object we keep
-function toPlace(item) {
-  const category = CATEGORIES.find(c => c.values.includes(item.tags[c.tag]));
-  const spot = item.center || item;   // areas (like beaches) have a "center"
-  return { id: item.type + item.id, name: item.tags.name, category: category.label,
-           lat: spot.lat, lng: spot.lon, website: item.tags.website };
-}
-
-// ===== 5. THE MAP AND SIDEBAR =====
+// ===== 3. THE MAP AND SIDEBAR =====
 const map = new maplibregl.Map({
   container: "map",
   style: "https://tiles.openfreemap.org/styles/liberty",
@@ -131,12 +88,11 @@ const map = new maplibregl.Map({
 map.addControl(new maplibregl.NavigationControl());
 map.on("error", e => say("Map error: " + e.error.message));
 
-const colorOf = label => CATEGORIES.find(c => c.label === label)?.color || "#888";
+const colorOf = name => categories.find(c => c.name === name)?.color || "#888";
 
 // Redraws dots and counts. Call it after anything changes.
 function render() {
-  const all = allPlaces();
-  const shown = all.filter(p => !switchedOff.has(p.category) && !($("hideVisited").checked && visited.has(p.id)));
+  const shown = places.filter(p => !switchedOff.has(p.category) && !($("hideVisited").checked && visited.has(p.id)));
 
   map.getSource("places")?.setData({
     type: "FeatureCollection",
@@ -148,12 +104,12 @@ function render() {
   });
 
   const tally = list => `${list.filter(p => visited.has(p.id)).length}/${list.length}`;
-  for (const c of CATEGORIES) c.counter.textContent = tally(all.filter(p => p.category === c.label));
-  $("total").textContent = "Visited " + tally(all);
+  for (const c of categories) c.counter.textContent = tally(places.filter(p => p.category === c.name));
+  $("total").textContent = "Visited " + tally(places);
 }
 
 function openPopup(id) {
-  const place = allPlaces().find(p => p.id === id);
+  const place = places.find(p => p.id === id);
   const box = document.createElement("div");
   // textContent (not innerHTML) so a place's name can't run code
   const add = (tag, text) => box.appendChild(Object.assign(document.createElement(tag), { textContent: text }));
@@ -167,7 +123,7 @@ function openPopup(id) {
   relabel();
   button.onclick = () => {
     visited.has(id) ? visited.delete(id) : visited.add(id);
-    save("visited", [...visited]);
+    save("ticks", [...visited]);
     relabel();
     render();
   };
@@ -175,62 +131,66 @@ function openPopup(id) {
   new maplibregl.Popup().setLngLat([place.lng, place.lat]).setDOMContent(box).addTo(map);
 }
 
-// Build the sidebar tick boxes
-for (const c of CATEGORIES) {
-  const row = document.createElement("label");
-  row.innerHTML = `<input type="checkbox" checked><span class="dot" style="background:${c.color}"></span>${c.label}<span class="count"></span>`;
-  row.querySelector("input").onchange = e => {
-    e.target.checked ? switchedOff.delete(c.label) : switchedOff.add(c.label);
-    render();
-  };
-  c.counter = row.querySelector(".count");
-  $("categories").append(row);
+// One tick box per category
+function buildSidebar() {
+  for (const c of categories) {
+    const row = document.createElement("label");
+    row.innerHTML = `<input type="checkbox" checked><span class="dot"></span><span></span><span class="count"></span>`;
+    const [box, dot, name, counter] = row.children;
+    dot.style.background = c.color;
+    name.textContent = c.name;
+    box.onchange = () => {
+      box.checked ? switchedOff.delete(c.name) : switchedOff.add(c.name);
+      render();
+    };
+    c.counter = counter;
+    $("categories").append(row);
+  }
 }
 $("hideVisited").onchange = render;
-$("reload").onclick = download;
 
-// ===== 6. SYNC LINK =====
-// The link is this page's address followed by something like #ticks=N2j4W9x0
-// Each tick is a capital letter (N = node, W = way, R = relation, M = my
-// marker) then its number in base 36 (0-9 then a-z), which is shorter.
-const TYPES = { N: "node", W: "way", R: "relation" };
-// Your own markers have no number, so make a short one from the name
-const nameCode = name => [...name].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0, 0).toString(36);
+// ===== 4. SYNC LINK =====
+// The link is this page's address followed by something like #t=c
+// Every id number gets one yes/no "bit", and each character holds 6 of them.
+// Ticking places 2, 3 and 6 gives the bits 011001, which is the character "c".
+const LETTERS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_";
 
-function shorten(id) {                       // "node123" -> "N3f"
-  if (id.startsWith("mine:")) return "M" + nameCode(id.slice(5));
-  const [, type, number] = id.match(/^([a-z]+)(\d+)$/);
-  return type[0].toUpperCase() + Number(number).toString(36);
+function pack(ids) {                          // id numbers -> text
+  const sixes = [];
+  for (const id of ids) sixes[Math.floor((id - 1) / 6)] |= 1 << ((id - 1) % 6);
+  return Array.from(sixes, n => LETTERS[n || 0]).join("");
 }
-function expand(code) {                      // "N3f" -> "node123"
-  const letter = code[0], rest = code.slice(1);
-  if (letter !== "M") return TYPES[letter] + parseInt(rest, 36);
-  const mine = MY_PLACES.find(p => nameCode(p.name) === rest);
-  return mine && "mine:" + mine.name;
+function unpack(text) {                       // text -> id numbers
+  const ids = [];
+  [...text].forEach((letter, i) => {
+    for (let bit = 0; bit < 6; bit++) {
+      if (LETTERS.indexOf(letter) & (1 << bit)) ids.push(i * 6 + bit + 1);
+    }
+  });
+  return ids;
 }
 
 // Opening or pasting a link ADDS its ticks to the ones already saved here
 function addTicks(link) {
-  // Capital letters mark where each tick starts, so no commas are needed
-  const codes = link.split("#ticks=")[1]?.match(/[NWRM][0-9a-z]+/g);
-  if (!codes) return say("No ticks found in that link.");
+  const text = link.split("#t=")[1]?.match(/^[0-9A-Za-z_-]+/)?.[0];
+  if (!text) return say("No ticks found in that link.");
   const before = visited.size;
-  codes.map(expand).filter(Boolean).forEach(id => visited.add(id));
-  save("visited", [...visited]);
+  unpack(text).forEach(id => visited.add(id));
+  save("ticks", [...visited]);
   say(`Sync link loaded: ${visited.size - before} new ticks.`);
   render();
 }
 
 // If the page was opened from a sync link, load it and tidy the address
 function checkAddress() {
-  if (!location.hash.startsWith("#ticks=")) return;
+  if (!location.hash.startsWith("#t=")) return;
   addTicks(location.hash);
   history.replaceState(null, "", location.href.split("#")[0]);
 }
 window.onhashchange = checkAddress;   // link opened in a tab that's already here
 
 $("copyLink").onclick = async () => {
-  const link = location.href.split("#")[0] + "#ticks=" + [...visited].map(shorten).join("");
+  const link = location.href.split("#")[0] + "#t=" + pack(visited);
   try {
     await navigator.clipboard.writeText(link);
     say(`Copied a link with ${visited.size} ticks.`);
@@ -245,8 +205,7 @@ $("addTicks").onclick = () => {
   $("pasteBox").value = "";
 };
 
-render();
-checkAddress();
+loadPlaces().then(checkAddress);
 
 map.on("load", () => {
   map.addSource("places", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
@@ -262,7 +221,6 @@ map.on("load", () => {
   map.on("mouseenter", "places", () => map.getCanvas().style.cursor = "pointer");
   map.on("mouseleave", "places", () => map.getCanvas().style.cursor = "");
   render();
-  if (!downloaded.length) download();   // only the first time; after that it's saved
 });
 </script>
 </body>
