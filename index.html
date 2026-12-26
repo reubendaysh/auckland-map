@@ -20,10 +20,18 @@
   #pasteBox { box-sizing: border-box; width: 100%; margin-top: 8px; padding: 6px; font: 16px system-ui, sans-serif; }
   .maplibregl-popup-content { color: #14232b; }
   .maplibregl-popup-content a { display: block; }
-  .card { width: 240px; overflow-y: auto; }
+  .card { width: 240px; }
   .photo { margin-top: 8px; min-height: 145px; font-size: 12px; overflow-wrap: anywhere; }
   .photo img { display: block; width: 100%; height: 120px; object-fit: cover; }
-  @media (max-width: 600px) { body { flex-direction: column; } #panel { width: 100%; max-height: 40%; } }
+  @media (max-width: 600px) {
+    body { flex-direction: column; }
+    #panel { width: 100%; max-height: 40%; }
+    /* On phones the card sits along the bottom of the map, so it can't be cut off */
+    .maplibregl-popup { top: auto; right: 0; bottom: 0; flex-direction: column; transform: none !important; z-index: 3; }
+    .maplibregl-popup-content { box-sizing: border-box; width: 100%; }
+    .maplibregl-popup-tip { display: none; }
+    .card { width: auto; }
+  }
 </style>
 </head>
 <body>
@@ -128,25 +136,7 @@ async function getJSON(url) {
 const metres = (place, lat, lng) =>
   Math.round(Math.hypot((lat - place.lat) * 111000, (lng - place.lng) * 111000 * Math.cos(place.lat * Math.PI / 180)));
 
-// Both lookups give back { image, link, credit }, or null if nothing is nearby
-
-// The closest .jpg on Wikimedia Commons within 500 m
-async function wikimediaPhoto(place) {
-  const api = "https://commons.wikimedia.org/w/api.php?format=json&origin=*&action=query";
-  const search = await getJSON(`${api}&list=geosearch&gsnamespace=6&gsradius=500&gslimit=20&gscoord=${place.lat}|${place.lng}`);
-  const file = search.query.geosearch.find(f => /\.jpe?g$/i.test(f.title));
-  if (!file) return null;
-
-  const details = await getJSON(`${api}&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=330&titles=${encodeURIComponent(file.title)}`);
-  const info = Object.values(details.query.pages)[0].imageinfo[0];
-  // The author's name arrives as HTML, so keep only the text
-  const author = info.extmetadata.Artist?.value || "Unknown author";
-  const name = new DOMParser().parseFromString(author, "text/html").body.textContent.trim();
-  return { image: info.thumburl, link: info.descriptionurl,
-           credit: `${name}, ${info.extmetadata.LicenseShortName?.value || "see licence"}, ${metres(place, file.lat, file.lon)} m away` };
-}
-
-// The closest street-level photo within about 200 m
+// The closest street-level photo within about 200 m, or null if there isn't one
 async function mapillaryPhoto(place) {
   if (!MAPILLARY_TOKEN) throw new Error("add your token to see this");
   const d = 0.002;
@@ -162,16 +152,16 @@ async function mapillaryPhoto(place) {
 }
 
 // Adds a space to the popup and fills it in when the lookup finishes
-function addPhoto(box, source, lookup, place) {
+function addPhoto(box, place) {
   const slot = box.appendChild(Object.assign(document.createElement("div"), { className: "photo" }));
-  slot.textContent = source + ": looking...";
-  lookup(place).then(photo => {
-    if (!photo) return slot.textContent = source + ": no photo found nearby";
-    const image = Object.assign(new Image(), { src: photo.image, alt: source + " photo near " + place.name });
+  slot.textContent = "Looking for a photo...";
+  mapillaryPhoto(place).then(photo => {
+    if (!photo) return slot.textContent = "No Mapillary photo found nearby";
+    const image = Object.assign(new Image(), { src: photo.image, alt: "Street view near " + place.name });
     const link = Object.assign(document.createElement("a"),
-      { href: photo.link, target: "_blank", textContent: `${source}: ${photo.credit}` });
+      { href: photo.link, target: "_blank", textContent: "Mapillary: " + photo.credit });
     slot.replaceChildren(image, link);
-  }).catch(error => slot.textContent = `${source}: ${error.message}`);
+  }).catch(error => slot.textContent = "Mapillary: " + error.message);
 }
 
 function openPopup(id) {
@@ -194,15 +184,11 @@ function openPopup(id) {
     render();
   };
 
-  addPhoto(box, "Wikimedia", wikimediaPhoto, place);
-  addPhoto(box, "Mapillary", mapillaryPhoto, place);
+  addPhoto(box, place);
 
-  // Slide the pin near the bottom of the map so the card fits above it
-  const height = map.getContainer().clientHeight;
+  // With no "anchor" set, the card opens on whichever side of the pin has room
   box.className = "card";
-  box.style.maxHeight = height - 90 + "px";
-  map.easeTo({ center: [place.lng, place.lat], offset: [0, height / 2 - 30] });
-  new maplibregl.Popup({ anchor: "bottom", offset: 10, maxWidth: "none" })
+  new maplibregl.Popup({ offset: 10, maxWidth: "none" })
     .setLngLat([place.lng, place.lat]).setDOMContent(box).addTo(map);
 }
 
