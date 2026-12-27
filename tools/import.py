@@ -21,7 +21,7 @@ def metres(a, b):
 
 def same(a, b):
     # a regional park is one place, however far apart its pieces are
-    near = 50000 if a.get("category") == b.get("category") == "Regional parks" else 1000
+    near = 50000 if "Regional Park" in a["name"] else 1000
     return bool(a.get("osm") and a.get("osm") == b.get("osm")) or (
         plain(a["name"]) == plain(b["name"]) and metres(a, b) < near)
 
@@ -35,17 +35,20 @@ def category_of(tags):
     historic, tourism, amenity = tags.get("historic"), tags.get("tourism"), tags.get("amenity")
     if tags.get("natural") == "beach": return "Beaches"
     if tags.get("waterway") == "waterfall": return "Waterfalls"
-    if tags.get("route") in ("hiking", "foot"): return "Walks"
-    if "Regional Park" in tags.get("name", "") and ("leisure" in tags or "boundary" in tags): return "Regional parks"
+    if tags.get("route") in ("hiking", "foot"): return "Walks & parks"
+    if "Regional Park" in tags.get("name", "") and ("leisure" in tags or "boundary" in tags): return "Walks & parks"
     if tags.get("leisure") == "garden": return "Gardens"
     if tourism == "camp_site": return "Campsites"
     if historic in ("memorial", "monument"): return "Memorials"
     if tourism == "artwork": return "Public art"
     if amenity == "library": return "Libraries"
-    if tourism in ("zoo", "aquarium"): return "Wildlife"
+    if tourism in ("zoo", "aquarium", "theme_park"): return "Attractions"
+    if tourism in ("museum", "gallery"): return "Museums & galleries"
+    if tourism == "viewpoint": return "Lookouts"
     if historic: return "Historic sites"
     if tags.get("shop") or amenity == "marketplace": return "Shopping"
     if amenity in FOOD or tags.get("craft") in ("brewery", "winery"): return "Food & drink"
+    if tourism == "attraction": return "Attractions"
     return None
 
 
@@ -53,7 +56,7 @@ def kind_of(tags):
     """The more exact type shown on the card, such as Café or Statue."""
     for key in ("shop", "artwork_type", "memorial", "historic", "craft", "amenity", "tourism"):
         value = tags.get(key, "").split(";")[0]
-        if value and value not in ("yes", "library", "memorial", "monument", "artwork"):
+        if value and value not in ("yes", "library", "memorial", "monument", "artwork", "attraction", "viewpoint"):
             return KINDS.get(value, value.replace("_", " ").capitalize())
     return None
 
@@ -62,7 +65,7 @@ def junk(tags, category):
     """Entries that match a category but aren't worth collecting."""
     name = plain(tags.get("name", ""))
     words = {"Gardens": ("community", "vegetable", "compost", "trial garden", "plant ideas"),
-             "Libraries": ("toy library",), "Walks": ("kayak",)}.get(category, ())
+             "Libraries": ("toy library",), "Walks & parks": ("kayak",)}.get(category, ())
     return len(name) < 3 or tags.get("access") == "private" or any(w in name for w in words)
 
 
