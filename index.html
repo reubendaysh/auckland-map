@@ -25,6 +25,8 @@
   h1, .head { font-family: "Barlow Condensed", system-ui, sans-serif; text-transform: uppercase; letter-spacing: .04em; }
   h1 { font-size: 22px; line-height: 1.1; margin: 0; }
   #total { opacity: .7; font-size: 13px; }
+  #search { box-sizing: border-box; width: 100%; flex-shrink: 0; padding: 5px 9px; font: 16px Barlow, system-ui, sans-serif; color: var(--text); background: rgba(255, 255, 255, .08); border: 1px solid var(--line); border-radius: 2px; }
+  #search::placeholder { color: rgba(242, 242, 246, .55); }
   #tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
   .tab {
     display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 0 4px;
@@ -125,6 +127,7 @@
     <h1>Auckland Collectables</h1>
     <div id="total"></div>
   </div>
+  <input id="search" type="search" placeholder="Search names" autocomplete="off">
   <div id="tabs"></div>
   <div id="section" hidden>
     <div class="head"><span id="sectionName"></span><span id="sectionCount"></span></div>
@@ -345,7 +348,8 @@ function buildTabs() {
 
 // Clicking an icon shows that category. Clicking it again closes or reopens its list.
 function pickTab(name) {
-  listOpen = name === selected ? !listOpen : true;
+  listOpen = name === selected && !$("search").value ? !listOpen : true;
+  $("search").value = "";
   selected = name;
   card?.remove();
   render();
@@ -363,10 +367,15 @@ function listRow(place) {
   return row;
 }
 
+// Lower case with macrons removed, so "maori" finds "Māori"
+const plain = text => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
 // Redraws the pins, counts and list. Call it after anything changes.
 function render() {
   const inTab = p => selected === ALL.name || p.category === selected;
-  const shown = places.filter(p => inTab(p) && !($("hideVisited").checked && visited.has(p.id)));
+  const wanted = plain($("search").value.trim());   // a search looks in every category
+  const shown = places.filter(p => (wanted ? plain(p.name).includes(wanted) : inTab(p))
+    && !($("hideVisited").checked && visited.has(p.id)));
   const known = new Set(categories.map(c => c.name));
 
   map.getSource("places")?.setData({
@@ -374,7 +383,7 @@ function render() {
     features: shown.map(p => ({
       type: "Feature",
       geometry: { type: "Point", coordinates: [p.lng, p.lat] },
-      properties: { id: p.id, pin: "pin:" + (known.has(p.category) ? p.category : ""), visited: visited.has(p.id) },
+      properties: { id: p.id, pin: "pin:" + (known.has(p.category) ? p.category : ""), visited: visited.has(p.id), color: categoryOf(p.category).color },
     })),
   });
 
@@ -389,12 +398,22 @@ function render() {
     }
   }
   $("total").textContent = "Visited " + tally(places);
+  if (wanted) {
+    $("sectionName").textContent = shown.length ? "Search results" : "Nothing found";
+    $("sectionCount").textContent = shown.length;
+  }
 
   $("section").hidden = !listOpen;
   const order = p => categories.findIndex(c => c.name === p.category);
   $("list").replaceChildren(...[...shown].sort((a, b) => order(a) - order(b)).map(listRow));
 }
 $("hideVisited").onchange = render;
+$("search").oninput = () => {
+  listOpen = $("search").value.trim() !== "";
+  card?.remove();
+  render();
+};
+$("search").onkeydown = e => { if (e.key === "Enter") e.target.blur(); };   // puts a phone's keyboard away
 
 // Draws a map pin: a rounded square with a dark edge, a soft fill and a small tail
 async function drawPin(category) {
@@ -544,7 +563,7 @@ function openPopup(id) {
 function showPlace(id) {
   const place = places.find(p => p.id === id);
   const phone = innerWidth <= 600;
-  if (phone) { listOpen = false; render(); }   // make room to see the map
+  if (phone) { listOpen = false; $("search").blur(); render(); }   // make room to see the map
   openPopup(id);
 
   const pin = map.project([place.lng, place.lat]);
@@ -637,18 +656,32 @@ map.on("load", async () => {
     map.addImage("pin:" + c.name, await drawPin(c), { pixelRatio: 64 / 30 });   // 30 = width on screen
   }
   map.addSource("places", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  // A dot for every place, sitting behind where its pin goes. Where there's no room
+  // for the pin, the map leaves it out and the dot is what you see.
+  map.addLayer({
+    id: "dots", type: "circle", source: "places",
+    paint: {
+      "circle-color": ["get", "color"], "circle-radius": 5, "circle-translate": [0, -17],
+      "circle-stroke-color": "#45444f", "circle-stroke-width": 1.5,
+      "circle-opacity": ["case", ["get", "visited"], 0.3, 1],
+      "circle-stroke-opacity": ["case", ["get", "visited"], 0.3, 1],
+    },
+  });
   map.addLayer({
     id: "places", type: "symbol", source: "places",
-    layout: { "icon-image": ["get", "pin"], "icon-anchor": "bottom", "icon-allow-overlap": true, "icon-ignore-placement": true },
+    layout: {
+      "icon-image": ["get", "pin"], "icon-anchor": "bottom", "icon-padding": 1,
+      "symbol-sort-key": ["case", ["get", "visited"], 1, 0],   // places you haven't visited get room first
+    },
     paint: { "icon-opacity": ["case", ["get", "visited"], 0.35, 1] },
   });
-  map.on("click", "places", e => {
+  map.on("click", ["places", "dots"], e => {
     // Where pins overlap, open the one whose middle is closest to the click
     const away = f => { const p = map.project(f.geometry.coordinates); return Math.hypot(p.x - e.point.x, p.y - 17 - e.point.y); };   // 17: middle of the pin is above its tip
     openPopup(e.features.sort((a, b) => away(a) - away(b))[0].properties.id);
   });
-  map.on("mouseenter", "places", () => map.getCanvas().style.cursor = "pointer");
-  map.on("mouseleave", "places", () => map.getCanvas().style.cursor = "");
+  map.on("mouseenter", ["places", "dots"], () => map.getCanvas().style.cursor = "pointer");
+  map.on("mouseleave", ["places", "dots"], () => map.getCanvas().style.cursor = "");
   render();
   turnOnLocation();
 });
