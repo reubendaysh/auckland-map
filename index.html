@@ -46,7 +46,9 @@
   }
   .row:hover { background: rgba(255, 255, 255, .1); }
   .row .icon { width: 16px; height: 16px; background: var(--colour); }
+  .row .name { min-width: 0; }
   .row .tick { margin-left: auto; }
+  .row .distance { flex-shrink: 0; font-size: 12px; opacity: .6; font-variant-numeric: tabular-nums; }
   .row.done .name { opacity: .5; }
   input[type=checkbox] { accent-color: var(--pink); }
   label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
@@ -179,6 +181,7 @@ const ALL = { name: "All places", color: "#f2f4f8", icon: "all.svg" };
 let selected = ALL.name;   // which icon is picked
 let listOpen = false;      // is its list of places showing?
 let card;                  // the card that's open on the map
+let you = null;            // your position, once location is on
 
 // ===== 2. THE PLACES LIST =====
 // Fetched every time the page opens, so edits to places.json show up
@@ -319,6 +322,12 @@ const turnArrow = () => map.getContainer().style.setProperty("--heading", (headi
 locate.on("geolocate", position => {
   if (Number.isFinite(position.coords.heading)) heading = position.coords.heading;
   turnArrow();
+  // Re-sort the list once you've moved a bit, so it doesn't shuffle constantly
+  const { latitude, longitude } = position.coords;
+  if (!you || metres({ lat: latitude, lng: longitude }, you.latitude, you.longitude) > 30) {
+    you = { latitude, longitude };
+    if (places.length) render();
+  }
 });
 map.on("rotate", turnArrow);
 map.on("error", e => say("Map error: " + e.error.message, true));
@@ -362,13 +371,19 @@ function listRow(place) {
   row.style.setProperty("--colour", category.color);
   const name = Object.assign(document.createElement("span"), { className: "name", textContent: place.name });
   const tick = Object.assign(document.createElement("span"), { className: "tick", textContent: done ? "✓" : "" });
-  row.append(iconShape(category), name, tick);
+  const distance = Object.assign(document.createElement("span"), { className: "distance", textContent: you ? distanceText(fromYou(place)) : "" });
+  row.append(iconShape(category), name, tick, distance);
   row.onclick = () => showPlace(place.id);
   return row;
 }
 
 // Lower case with macrons removed, so "maori" finds "Māori"
 const plain = text => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+// Straight-line distance from you, and how to write it
+const fromYou = place => metres(place, you.latitude, you.longitude);
+const distanceText = m => m < 995 ? Math.round(m / 10) * 10 + " m"
+  : (m / 1000).toFixed(m < 9950 ? 1 : 0) + " km";
 
 // Redraws the pins, counts and list. Call it after anything changes.
 function render() {
@@ -404,8 +419,13 @@ function render() {
   }
 
   $("section").hidden = !listOpen;
+  // Nearest first if we know where you are, otherwise by category then name
   const order = p => categories.findIndex(c => c.name === p.category);
-  $("list").replaceChildren(...[...shown].sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name)).map(listRow));
+  const sorted = [...shown].sort(you ? (a, b) => fromYou(a) - fromYou(b)
+    : (a, b) => order(a) - order(b) || a.name.localeCompare(b.name));
+  const scrolled = $("list").scrollTop;
+  $("list").replaceChildren(...sorted.map(listRow));
+  $("list").scrollTop = scrolled;
 }
 $("hideVisited").onchange = render;
 $("search").oninput = () => {
