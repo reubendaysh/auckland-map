@@ -9,7 +9,7 @@
 <script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
 <style>
   /* The see-through dark colour behind the panel and buttons. The last number is how solid it is. */
-  :root { --glass: rgba(13, 17, 24, .78); --line: rgba(255, 255, 255, .16); --text: #f2f4f8; }
+  :root { --glass: rgba(34, 34, 48, .86); --card: rgba(34, 34, 48, .96); --line: rgba(255, 255, 255, .13); --text: #f2f2f6; --pink: #f08ab8; }
   html, body { height: 100%; margin: 0; }
   body { font: 14px/1.4 Barlow, system-ui, sans-serif; }
   #map { position: absolute; inset: 0; }
@@ -20,7 +20,7 @@
     position: absolute; z-index: 2; top: 12px; left: 12px; width: 304px; max-height: calc(100% - 100px);
     box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; padding: 14px;
     background: var(--glass); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
-    border: 1px solid var(--line); border-radius: 12px; color: var(--text);
+    border-radius: 4px; color: var(--text);
   }
   h1, .head { font-family: "Barlow Condensed", system-ui, sans-serif; text-transform: uppercase; letter-spacing: .04em; }
   h1 { font-size: 22px; line-height: 1.1; margin: 0; }
@@ -28,44 +28,76 @@
   #tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
   .tab {
     display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 0 4px;
-    background: rgba(255, 255, 255, .08); border: 0; border-radius: 8px; color: var(--colour); cursor: pointer;
+    background: rgba(255, 255, 255, .06); border: 0; border-bottom: 3px solid transparent; border-radius: 2px; color: var(--text); cursor: pointer;
   }
-  .tab[aria-pressed="true"] { background: var(--colour); color: #10151c; }
+  .tab[aria-pressed="true"] { background: #f2f2f6; border-bottom-color: var(--pink); color: #1d1d28; }
   /* Icons are used as cut-out shapes, so they can be any colour */
   .icon { width: 22px; height: 22px; flex-shrink: 0; background: currentColor; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
   .count { font: 11px/1.4 Barlow, system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--text); }
-  .tab[aria-pressed="true"] .count { color: #10151c; }
+  .tab[aria-pressed="true"] .count { color: #1d1d28; }
   #section { display: flex; flex-direction: column; min-height: 0; }
   .head { display: flex; justify-content: space-between; font-size: 16px; font-weight: 600; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
   #list { overflow-y: auto; min-height: 0; }
   .row {
     display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 4px;
-    background: none; border: 0; border-radius: 6px; color: inherit; font: inherit; text-align: left; cursor: pointer;
+    background: none; border: 0; border-radius: 2px; color: inherit; font: inherit; text-align: left; cursor: pointer;
   }
   .row:hover { background: rgba(255, 255, 255, .1); }
   .row .icon { width: 16px; height: 16px; background: var(--colour); }
   .row .tick { margin-left: auto; }
   .row.done .name { opacity: .5; }
+  input[type=checkbox] { accent-color: var(--pink); }
   label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 
   /* ----- Sync buttons, bottom left ----- */
   #sync { position: absolute; z-index: 2; left: 12px; bottom: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; font-size: 12px; color: var(--text); }
   #sync div { display: flex; gap: 6px; }
-  #sync button { font: inherit; padding: 4px 9px; background: var(--glass); color: inherit; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+  #sync button { font: inherit; padding: 4px 9px; background: var(--glass); color: inherit; border: 1px solid var(--line); border-radius: 3px; cursor: pointer; }
   #pasteBox { width: 190px; padding: 3px 6px; font: 16px system-ui, sans-serif; border-radius: 6px; border: 0; }
   #message { margin: 0; max-width: 270px; padding: 4px 9px; background: var(--glass); border-radius: 6px; }
   #message:empty { display: none; }
 
   /* ----- The card that opens on a place ----- */
   .maplibregl-popup { z-index: 3; }
-  .maplibregl-popup-content { color: #14232b; }
-  .maplibregl-popup-content a { display: block; }
+  .maplibregl-popup-content { background: var(--card); color: var(--text); border-radius: 2px; padding: 14px 16px; }
+  .maplibregl-popup-content a { display: block; color: var(--text); }
+  .maplibregl-popup-close-button { color: var(--text); font-size: 18px; padding: 2px 8px; }
+  /* the little pointer matches the card, whichever side it is on */
+  .maplibregl-popup-anchor-top .maplibregl-popup-tip, .maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+  .maplibregl-popup-anchor-top-right .maplibregl-popup-tip { border-bottom-color: var(--card); }
+  .maplibregl-popup-anchor-bottom .maplibregl-popup-tip, .maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+  .maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip { border-top-color: var(--card); }
+  .maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: var(--card); }
+  .maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: var(--card); }
+  .card strong { display: block; padding-right: 12px; font: 700 23px/1.1 "Barlow Condensed", system-ui, sans-serif; text-transform: uppercase; letter-spacing: .02em; }
+  .card .category { margin-top: 2px; font: 600 15px "Barlow Condensed", system-ui, sans-serif; text-transform: uppercase; letter-spacing: .05em; color: var(--pink); }
   .card { width: 240px; }
-  .card button { font: inherit; padding: 6px 10px; margin-top: 8px; cursor: pointer; }
-  .card .gmaps { margin-top: 8px; padding: 6px; border: 1px solid #888; border-radius: 4px; text-align: center; }
+  .card button { font: inherit; padding: 6px 10px; margin-top: 8px; cursor: pointer; background: #f2f2f6; color: #1d1d28; border: 0; border-radius: 2px; }
+  .card .gmaps { margin-top: 8px; padding: 6px; border: 1px solid var(--line); border-radius: 2px; text-align: center; }
   .photo { margin-top: 8px; min-height: 150px; font-size: 12px; overflow-wrap: anywhere; }
   /* "contain" shows the whole photo, so tall things like towers aren't cropped */
-  .photo img { display: block; width: 100%; height: 120px; object-fit: contain; background: #e8ecee; }
+  .photo img { display: block; width: 100%; height: 120px; object-fit: contain; background: #15151f; }
+
+  /* ----- Map buttons ----- */
+  .maplibregl-ctrl-group { background: var(--glass); border-radius: 3px; }
+  .maplibregl-ctrl-group button + button { border-top-color: var(--line); }
+  .maplibregl-ctrl-group button .maplibregl-ctrl-icon { filter: brightness(0) invert(1); }
+  .maplibregl-ctrl-group button[class*="geolocate-active"], .maplibregl-ctrl-group button[class*="geolocate-background"] { background: #b4507c; }
+
+  /* ----- You: a dark circle with a white arrow ----- */
+  .maplibregl-user-location-dot, .maplibregl-user-location-dot-stale { width: 26px; height: 26px; border-radius: 50%; }
+  .maplibregl-user-location-dot { background: #17171f; }
+  .maplibregl-user-location-dot::before { display: none; }
+  .maplibregl-user-location-dot::after {
+    content: ""; position: absolute; top: 0; left: 0; width: 26px; height: 26px; background: #fff;
+    /* the arrow: a white shape cut out of a layer on top of the dark circle */
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Cpath d='M13 5L20 19L13 16L6 19Z'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Cpath d='M13 5L20 19L13 16L6 19Z'/%3E%3C/svg%3E") center / contain no-repeat;
+    transform: rotate(var(--heading, 0deg));
+  }
+  .maplibregl-user-location-dot { box-shadow: 0 0 0 3px #b9b9c4, 0 1px 6px 3px rgba(0, 0, 0, .5); }
+  .maplibregl-user-location-dot-stale { background: #6a6a76; }
+  .maplibregl-user-location-accuracy-circle { background: rgba(255, 255, 255, .12); }
 
   @media (max-width: 600px) {
     #panel { top: 8px; left: 8px; right: 8px; width: auto; max-height: 55%; padding: 10px; gap: 8px; }
@@ -160,12 +192,57 @@ async function loadPlaces() {
 }
 
 // ===== 3. THE MAP AND PANEL =====
+// The map's colours. Change any of these and refresh.
+const MAP = {
+  land: "#22223f", water: "#3b3970", park: "#17474a", sand: "#35332f", building: "#3a3f66",
+  road: "#77778a", mainRoad: "#a3a2b0", roadEdge: "#17172c", path: "#55556e",
+  text: "#e6e6ee", textEdge: "#17172c",
+};
+
+// Recolours the standard map style. It sorts the map's layers by what they show.
+function recolour(style) {
+  const layers = [];
+  for (const layer of style.layers) {
+    const what = layer["source-layer"] || "";
+    const id = layer.id.toLowerCase();
+    const paint = { ...layer.paint }, layout = { ...layer.layout };
+    // Left out: shaded relief, patterns, shop and bus stop icons, house numbers
+    if (layer.type === "raster" || paint["fill-pattern"] || ["poi", "housenumber"].includes(what)) continue;
+
+    if (layer.type === "background") paint["background-color"] = MAP.land;
+    else if (layer.type === "fill") {
+      paint["fill-color"] = what === "water" ? MAP.water
+        : what === "building" ? MAP.building
+        : what === "park" || /grass|wood|forest|park|cemetery|pitch/.test(id) ? MAP.park
+        : /sand|beach/.test(id) ? MAP.sand : MAP.land;
+      delete paint["fill-outline-color"];
+    } else if (layer.type === "fill-extrusion") {
+      paint["fill-extrusion-color"] = MAP.building;
+    } else if (layer.type === "line") {
+      delete paint["line-pattern"];
+      paint["line-color"] = what === "waterway" ? MAP.water
+        : what === "transportation" ? (
+            /casing/.test(id) ? MAP.roadEdge
+            : /motorway|trunk|primary/.test(id) ? MAP.mainRoad
+            : /path|track|pedestrian|rail/.test(id) ? MAP.path : MAP.road)
+        : what === "park" ? MAP.park : MAP.path;
+    } else if (layer.type === "symbol") {
+      if (layout["icon-image"] && !layout["text-field"]) continue;          // one-way arrows and so on
+      if (what === "transportation_name" && layout["icon-image"]) continue;  // road number signs
+      delete layout["icon-image"];
+      Object.assign(paint, { "text-color": MAP.text, "text-halo-color": MAP.textEdge, "text-halo-width": 1.4 });
+    }
+    layers.push({ ...layer, paint, layout });
+  }
+  return { ...style, layers };
+}
+
 const map = new maplibregl.Map({
   container: "map",
-  style: "https://tiles.openfreemap.org/styles/liberty",
   center: [174.763, -36.85],   // longitude comes first here
   zoom: 11,
 });
+map.setStyle("https://tiles.openfreemap.org/styles/liberty", { transformStyle: (before, style) => recolour(style) });
 map.addControl(new maplibregl.NavigationControl(), "bottom-right");
 
 // The "where am I" button: a dot for your position that follows you as you move.
@@ -178,6 +255,15 @@ map.addControl(locate, "bottom-right");
 locate.on("error", e => say(e.code === 1
   ? "Location is blocked. Allow it for this site in your browser settings."
   : "Couldn't find your location.", true));
+
+// Point the arrow the way you're travelling (phones only report this while you move)
+let heading = 0;
+const turnArrow = () => map.getContainer().style.setProperty("--heading", (heading - map.getBearing()) + "deg");
+locate.on("geolocate", position => {
+  if (Number.isFinite(position.coords.heading)) heading = position.coords.heading;
+  turnArrow();
+});
+map.on("rotate", turnArrow);
 map.on("error", e => say("Map error: " + e.error.message, true));
 
 const categoryOf = name => categories.find(c => c.name === name) || { color: "#888888" };
@@ -256,21 +342,34 @@ function render() {
 }
 $("hideVisited").onchange = render;
 
-// Draws a map pin: a circle in the category's colour with its icon on top
+// Draws a map pin: a rounded square with a dark edge, a soft fill and a small tail
 async function drawPin(category) {
-  const canvas = Object.assign(document.createElement("canvas"), { width: 64, height: 64 });
+  const canvas = Object.assign(document.createElement("canvas"), { width: 64, height: 72 });
   const ctx = canvas.getContext("2d");
-  ctx.beginPath();
-  ctx.arc(32, 32, 29, 0, 2 * Math.PI);
+  ctx.beginPath();                       // the outline, clockwise from the top left
+  ctx.moveTo(18, 4);
+  ctx.arcTo(60, 4, 60, 60, 14);
+  ctx.arcTo(60, 60, 4, 60, 14);
+  ctx.lineTo(41, 60);
+  ctx.lineTo(32, 69);                    // tip of the tail
+  ctx.lineTo(23, 60);
+  ctx.arcTo(4, 60, 4, 4, 14);
+  ctx.arcTo(4, 4, 60, 4, 14);
+  ctx.closePath();
+  ctx.fillStyle = "#fff";
+  ctx.fill();
+  ctx.globalAlpha = .55;                 // lower is paler
   ctx.fillStyle = category.color;
   ctx.fill();
+  ctx.globalAlpha = 1;
   ctx.lineWidth = 5;
-  ctx.strokeStyle = "#10151c";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "#45444f";
   ctx.stroke();
   const icon = new Image();
   await new Promise(done => { icon.onload = icon.onerror = done; icon.src = iconOf(category); });
-  if (icon.naturalWidth) ctx.drawImage(icon, 15, 15, 34, 34);
-  return ctx.getImageData(0, 0, 64, 64);
+  if (icon.naturalWidth) ctx.drawImage(icon, 14, 14, 36, 36);
+  return ctx.getImageData(0, 0, 64, 72);
 }
 
 // ----- Photos -----
@@ -346,6 +445,13 @@ function addPhoto(box, place) {
   }).catch(error => slot.textContent = "Photo: " + error.message);
 }
 
+// How far the card sits from the spot, so it doesn't cover the pin above it
+const CARD_OFFSET = {
+  top: [0, 4], "top-left": [0, 4], "top-right": [0, 4],
+  bottom: [0, -34], "bottom-left": [0, -34], "bottom-right": [0, -34],
+  left: [16, -17], right: [-16, -17],
+};
+
 function openPopup(id) {
   const place = places.find(p => p.id === id);
   const box = document.createElement("div");
@@ -353,7 +459,7 @@ function openPopup(id) {
   const add = (tag, text) => box.appendChild(Object.assign(document.createElement(tag), { textContent: text }));
 
   add("strong", place.name);
-  add("div", place.category);
+  add("div", place.category).className = "category";
   if (/^https?:/.test(place.website)) Object.assign(add("a", "Website"), { href: place.website, target: "_blank" });
 
   const button = add("button", "");
@@ -375,7 +481,7 @@ function openPopup(id) {
   // With no "anchor" set, the card opens on whichever side of the pin has room
   box.className = "card";
   card?.remove();
-  card = new maplibregl.Popup({ offset: 16, maxWidth: "none" })
+  card = new maplibregl.Popup({ offset: CARD_OFFSET, maxWidth: "none" })
     .setLngLat([place.lng, place.lat]).setDOMContent(box).addTo(map);
 }
 
@@ -473,17 +579,17 @@ map.on("load", async () => {
   await placesLoaded;
   // "pin:" alone is the grey pin for a category that isn't in the list
   for (const c of [...categories, { ...categoryOf(), name: "" }]) {
-    map.addImage("pin:" + c.name, await drawPin(c), { pixelRatio: 64 / 28 });   // 28 = size on screen
+    map.addImage("pin:" + c.name, await drawPin(c), { pixelRatio: 64 / 30 });   // 30 = width on screen
   }
   map.addSource("places", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
   map.addLayer({
     id: "places", type: "symbol", source: "places",
-    layout: { "icon-image": ["get", "pin"], "icon-allow-overlap": true, "icon-ignore-placement": true },
+    layout: { "icon-image": ["get", "pin"], "icon-anchor": "bottom", "icon-allow-overlap": true, "icon-ignore-placement": true },
     paint: { "icon-opacity": ["case", ["get", "visited"], 0.35, 1] },
   });
   map.on("click", "places", e => {
     // Where pins overlap, open the one whose middle is closest to the click
-    const away = f => { const p = map.project(f.geometry.coordinates); return Math.hypot(p.x - e.point.x, p.y - e.point.y); };
+    const away = f => { const p = map.project(f.geometry.coordinates); return Math.hypot(p.x - e.point.x, p.y - 17 - e.point.y); };   // 17: middle of the pin is above its tip
     openPopup(e.features.sort((a, b) => away(a) - away(b))[0].properties.id);
   });
   map.on("mouseenter", "places", () => map.getCanvas().style.cursor = "pointer");
