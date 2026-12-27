@@ -198,6 +198,9 @@ let selected = ALL.name;   // which icon is picked
 let listOpen = false;      // is its list of places showing?
 let card;                  // the card that's open on the map
 let you = null;            // your position, once location is on
+const BATCH = 100;         // rows are added to the list this many at a time, so it stays quick
+let listLength = BATCH;    // how many rows are in the list so far
+let inList = [];           // every place the list can show, in order
 
 // ===== 2. THE PLACES LIST =====
 // Fetched every time the page opens, so edits to places.json show up
@@ -380,6 +383,7 @@ function pickTab(name) {
   listOpen = name === selected && !$("search").value ? !listOpen : true;
   $("search").value = "";
   selected = name;
+  startListAgain();
   card?.remove();
   render();
 }
@@ -408,6 +412,11 @@ const distanceText = m => m < 995 ? Math.round(m / 10) * 10 + " m"
 // Shows the arrow under the list only when some of it is still out of sight
 function showMore() {
   const list = $("list");
+  // near the bottom: add the next batch
+  if (list.clientHeight && listLength < inList.length && list.scrollHeight - list.scrollTop - list.clientHeight < 300) {
+    list.append(...inList.slice(listLength, listLength + BATCH).map(listRow));
+    listLength += BATCH;
+  }
   $("listBox").classList.toggle("more", list.scrollHeight - list.scrollTop - list.clientHeight > 4);
 }
 $("list").onscroll = showMore;
@@ -498,12 +507,15 @@ function render() {
   const sorted = [...shown].sort(you ? (a, b) => fromYou(a) - fromYou(b)
     : (a, b) => order(a) - order(b) || a.name.localeCompare(b.name));
   const scrolled = $("list").scrollTop;
-  $("list").replaceChildren(...sorted.map(listRow));
+  inList = sorted;
+  $("list").replaceChildren(...sorted.slice(0, listLength).map(listRow));
   $("list").scrollTop = scrolled;
   showMore();
 }
 $("hideVisited").onchange = render;
+const startListAgain = () => { listLength = BATCH; $("list").scrollTop = 0; };
 $("search").oninput = () => {
+  startListAgain();
   listOpen = $("search").value.trim() !== "";
   card?.remove();
   render();

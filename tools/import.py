@@ -43,6 +43,7 @@ def category_of(tags):
     if "Regional Park" in tags.get("name", "") and ("leisure" in tags or "boundary" in tags): return "Walks & parks"
     if tags.get("leisure") == "garden": return "Gardens"
     if tourism == "camp_site": return "Campsites"
+    if tags.get("leisure") in ("park", "nature_reserve"): return "Walks & parks"
     if historic in ("memorial", "monument"): return "Memorials"
     if tourism == "artwork": return "Public art"
     if amenity == "library": return "Libraries"
@@ -58,6 +59,8 @@ def category_of(tags):
 
 def kind_of(tags):
     """The more exact type shown on the card, such as Café or Statue."""
+    if tags.get("leisure") in ("park", "nature_reserve"):
+        return "Park" if tags["leisure"] == "park" else "Nature reserve"
     for key in ("shop", "artwork_type", "memorial", "historic", "craft", "amenity", "tourism"):
         value = tags.get(key, "").split(";")[0]
         if value and value not in ("yes", "library", "memorial", "monument", "artwork", "attraction", "viewpoint"):
@@ -73,6 +76,46 @@ def junk(tags, category):
     return (len(name) < 3 or name in ("lookout", "art gallery")
             or tags.get("attraction") == "amusement_ride" or tags.get("access") == "private"
             or any(w in name for w in words))
+
+
+def inside(x, y, ring):
+    hit = False
+    for (ax, ay), (bx, by) in zip(ring, ring[1:]):
+        if (ay > y) != (by > y) and x < (bx - ax) * (y - ay) / (by - ay) + ax:
+            hit = not hit
+    return hit
+
+
+def middle(geometry):
+    """A point for the pin: the given one, or one inside a shape's largest piece."""
+    kind, shape = geometry["type"], geometry["coordinates"]
+    if kind == "Point":
+        return shape
+    if kind not in ("Polygon", "MultiPolygon"):
+        return None
+
+    def measure(ring):   # twice the area, and the centre of gravity
+        x0, y0 = ring[0]
+        area = cx = cy = 0
+        for (ax, ay), (bx, by) in zip(ring, ring[1:]):
+            cross = (ax - x0) * (by - y0) - (bx - x0) * (ay - y0)
+            area += cross
+            cx += (ax + bx - 2 * x0) * cross
+            cy += (ay + by - 2 * y0) * cross
+        return (abs(area), x0 + cx / (3 * area), y0 + cy / (3 * area)) if area else (0, x0, y0)
+
+    rings = [shape[0]] if kind == "Polygon" else [piece[0] for piece in shape]
+    ring = max(rings, key=lambda r: measure(r)[0])
+    _, x, y = measure(ring)
+    if inside(x, y, ring):
+        return [x, y]
+    # curved shapes: take the middle of the widest stretch across at that height
+    cuts = sorted((bx - ax) * (y - ay) / (by - ay) + ax
+                  for (ax, ay), (bx, by) in zip(ring, ring[1:]) if (ay > y) != (by > y))
+    if len(cuts) < 2:
+        return ring[0]
+    left, right = max(zip(cuts[::2], cuts[1::2]), key=lambda pair: pair[1] - pair[0])
+    return [(left + right) / 2, y]
 
 
 def write(data):
@@ -91,9 +134,10 @@ def main(export, category=None):
     found = []
     for feature in json.load(open(export, encoding="utf-8"))["features"]:
         tags = feature["properties"]
-        if "name" not in tags or feature["geometry"]["type"] != "Point":
+        point = middle(feature["geometry"])
+        if "name" not in tags or point is None:
             continue
-        lng, lat = feature["geometry"]["coordinates"]
+        lng, lat = point
         chosen = category or category_of(tags)
         if chosen not in names:
             print("No category for:", tags["name"])
@@ -117,9 +161,10 @@ def main(export, category=None):
     new = []
     for place in found:
         old = next((p for p in data["places"] if same(p, place)), None)
-        if old:   # already listed: take OpenStreetMap's position, keep the rest
-            old.update({k: v for k, v in place.items() if k in ("lat", "lng", "osm")
-                        or (k not in old)})
+        if old:   # already listed: keep what's there and fill in what's missing
+            # only an entry of the same type may move the pin (a park can share a beach's name)
+            fresh = ("lat", "lng", "osm") if old["category"] == place["category"] else ()
+            old.update({k: v for k, v in place.items() if k in fresh or k not in old})
             # a historic building that is now known to be a museum or lookout moves there
             if old["category"] == "Historic sites" and place["category"] in ("Museums & galleries", "Lookouts"):
                 old["category"] = place["category"]
