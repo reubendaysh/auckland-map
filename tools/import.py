@@ -20,8 +20,10 @@ def metres(a, b):
 
 
 def same(a, b):
+    # a regional park is one place, however far apart its pieces are
+    near = 50000 if a.get("category") == b.get("category") == "Regional parks" else 1000
     return bool(a.get("osm") and a.get("osm") == b.get("osm")) or (
-        plain(a["name"]) == plain(b["name"]) and metres(a, b) < 1000)
+        plain(a["name"]) == plain(b["name"]) and metres(a, b) < near)
 
 
 FOOD = {"cafe", "restaurant", "fast_food", "bar", "pub", "ice_cream", "food_court", "biergarten"}
@@ -34,7 +36,7 @@ def category_of(tags):
     if tags.get("natural") == "beach": return "Beaches"
     if tags.get("waterway") == "waterfall": return "Waterfalls"
     if tags.get("route") in ("hiking", "foot"): return "Walks"
-    if "Regional Park" in tags.get("name", ""): return "Regional parks"
+    if "Regional Park" in tags.get("name", "") and ("leisure" in tags or "boundary" in tags): return "Regional parks"
     if tags.get("leisure") == "garden": return "Gardens"
     if tourism == "camp_site": return "Campsites"
     if historic in ("memorial", "monument"): return "Memorials"
@@ -54,6 +56,14 @@ def kind_of(tags):
         if value and value not in ("yes", "library", "memorial", "monument", "artwork"):
             return KINDS.get(value, value.replace("_", " ").capitalize())
     return None
+
+
+def junk(tags, category):
+    """Entries that match a category but aren't worth collecting."""
+    name = plain(tags.get("name", ""))
+    words = {"Gardens": ("community", "vegetable", "compost", "trial garden", "plant ideas"),
+             "Libraries": ("toy library",), "Walks": ("kayak",)}.get(category, ())
+    return len(name) < 3 or tags.get("access") == "private" or any(w in name for w in words)
 
 
 def write(data):
@@ -78,6 +88,9 @@ def main(export, category=None):
         chosen = category or category_of(tags)
         if chosen not in names:
             print("No category for:", tags["name"])
+            continue
+        if junk(tags, chosen):
+            print("Left out:", tags["name"])
             continue
         place = {"name": tags["name"], "category": chosen, "lat": round(lat, 5),
                  "lng": round(lng, 5), "osm": tags["@id"]}
