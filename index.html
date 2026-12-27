@@ -85,6 +85,9 @@
   .card { width: 240px; }
   .card button { font: inherit; padding: 6px 10px; margin-top: 8px; cursor: pointer; background: #f2f2f6; color: #1d1d28; border: 0; border-radius: 2px; }
   .card strong { margin-top: 10px; }
+  .card > strong:first-child { margin: 0 24px 6px 0; }
+  .card button.row { margin: 0; padding: 6px 0; background: none; color: var(--text); }
+  .card button.back { display: block; padding: 4px 0; background: none; color: var(--text); font-size: 12px; }
   .card .gmaps { margin-top: 4px; width: fit-content; font-size: 11px; }
   /* the photo sits across the very top of the card, edge to edge */
   .photo { position: relative; display: flex; align-items: center; justify-content: center; height: 140px; margin: -14px -16px 0; background: #15151f; font-size: 12px; text-align: center; overflow: hidden; }
@@ -410,6 +413,44 @@ function showMore() {
 $("list").onscroll = showMore;
 new ResizeObserver(showMore).observe($("list"));
 
+// ----- Places close together share one pin -----
+const GROUP_METRES = 100;   // how close counts as the same spot (0 switches grouping off)
+const GROUP_MAX = 6;        // most places one pin can hold
+let groupOf = new Map();    // place id -> the places sharing its pin, main one first
+
+// Which place gives a shared pin its position and icon: lower comes first
+const rank = p => (p.wikipedia ? 0 : p.wikidata ? 1 : 2) * 10
+  + (["Lookouts", "Attractions", "Museums & galleries"].includes(p.category) ? 0 : 1);
+
+function makeGroups(list) {
+  // Sort places into squares about 110 m across, so only neighbours need comparing
+  const square = p => [Math.floor(p.lat / 0.001), Math.floor(p.lng / 0.00125)];
+  const squares = new Map();
+  for (const p of list) {
+    const key = square(p).join();
+    squares.has(key) ? squares.get(key).push(p) : squares.set(key, [p]);
+  }
+  const taken = new Set(), groups = [];
+  groupOf = new Map();
+  for (const main of [...list].sort((a, b) => rank(a) - rank(b) || a.id - b.id)) {
+    if (taken.has(main.id)) continue;
+    const [row, column] = square(main), near = [];
+    for (let r = row - 1; r <= row + 1; r++) {
+      for (let c = column - 1; c <= column + 1; c++) {
+        for (const p of squares.get(r + "," + c) || []) {
+          const away = metres(p, main.lat, main.lng);
+          if (p !== main && !taken.has(p.id) && away <= GROUP_METRES) near.push({ p, away });
+        }
+      }
+    }
+    near.sort((a, b) => a.away - b.away);
+    const group = [main, ...near.slice(0, GROUP_MAX - 1).map(n => n.p)];
+    for (const p of group) { taken.add(p.id); groupOf.set(p.id, group); }
+    groups.push(group);
+  }
+  return groups;
+}
+
 // Redraws the pins, counts and list. Call it after anything changes.
 function render() {
   const inTab = p => selected === ALL.name || p.category === selected;
@@ -420,11 +461,19 @@ function render() {
 
   map.getSource("places")?.setData({
     type: "FeatureCollection",
-    features: shown.map(p => ({
-      type: "Feature",
-      geometry: { type: "Point", coordinates: [p.lng, p.lat] },
-      properties: { id: p.id, pin: "pin:" + (known.has(p.category) ? p.category : ""), visited: visited.has(p.id), color: categoryOf(p.category).color },
-    })),
+    features: makeGroups(shown).map(group => {
+      const main = group[0];
+      return {
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [main.lng, main.lat] },
+        properties: {
+          id: main.id,
+          pin: "pin:" + (known.has(main.category) ? main.category : "") + ":" + group.length,
+          visited: group.every(p => visited.has(p.id)),
+          color: categoryOf(main.category).color,
+        },
+      };
+    }),
   });
 
   const tally = list => `${list.filter(p => visited.has(p.id)).length}/${list.length}`;
@@ -462,7 +511,7 @@ $("search").oninput = () => {
 $("search").onkeydown = e => { if (e.key === "Enter") e.target.blur(); };   // puts a phone's keyboard away
 
 // Draws a map pin: a rounded square with a dark edge, a soft fill and a small tail
-async function drawPin(category) {
+async function drawPin(category, count) {
   const canvas = Object.assign(document.createElement("canvas"), { width: 64, height: 72 });
   const ctx = canvas.getContext("2d");
   ctx.beginPath();                       // the outline, clockwise from the top left
@@ -488,6 +537,17 @@ async function drawPin(category) {
   const icon = new Image();
   await new Promise(done => { icon.onload = icon.onerror = done; icon.src = iconOf(category); });
   if (icon.naturalWidth) ctx.drawImage(icon, 14, 14, 36, 36);
+  if (count > 1) {                       // how many places share this pin
+    ctx.beginPath();
+    ctx.arc(48, 16, 16, 0, 2 * Math.PI);
+    ctx.fillStyle = "#17171f";
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 25px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(count, 48, 17);
+  }
   return ctx.getImageData(0, 0, 64, 72);
 }
 
@@ -608,6 +668,39 @@ function openPopup(id) {
   };
 
 
+  const group = groupOf.get(id);
+  if (group?.length > 1) {
+    const back = add("button", `‹ All ${group.length} places here`);
+    back.className = "back";
+    back.onclick = e => { e.stopPropagation(); openGroup(group); };
+  }
+  showCard(place, box);
+}
+
+// The card for a pin that several places share
+function openGroup(group) {
+  const box = document.createElement("div");
+  const title = Object.assign(document.createElement("strong"), { textContent: group.length + " places here" });
+  const rows = group.map(place => {
+    const row = listRow(place);
+    row.onclick = e => { e.stopPropagation(); openPopup(place.id); };
+    return row;
+  });
+  const all = group.every(p => visited.has(p.id));
+  const button = Object.assign(document.createElement("button"),
+    { className: "all", textContent: all ? "Visited all ✓ (undo)" : "Mark all visited" });
+  button.onclick = e => {
+    e.stopPropagation();
+    for (const p of group) all ? visited.delete(p.id) : visited.add(p.id);
+    save("ticks", [...visited]);
+    render();
+    openGroup(group);
+  };
+  box.append(title, ...rows, button);
+  showCard(group[0], box);
+}
+
+function showCard(place, box) {
   // With no "anchor" set, the card opens on whichever side of the pin has room
   box.className = "card";
   card?.remove();
@@ -709,7 +802,9 @@ map.on("load", async () => {
   await placesLoaded;
   // "pin:" alone is the grey pin for a category that isn't in the list
   for (const c of [...categories, { ...categoryOf(), name: "" }]) {
-    map.addImage("pin:" + c.name, await drawPin(c), { pixelRatio: 64 / 30 });   // 30 = width on screen
+    for (let count = 1; count <= GROUP_MAX; count++) {
+      map.addImage(`pin:${c.name}:${count}`, await drawPin(c, count), { pixelRatio: 64 / 30 });   // 30 = width on screen
+    }
   }
   map.addSource("places", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
   // A dot for every place, sitting behind where its pin goes. Where there's no room
@@ -734,7 +829,9 @@ map.on("load", async () => {
   map.on("click", ["places", "dots"], e => {
     // Where pins overlap, open the one whose middle is closest to the click
     const away = f => { const p = map.project(f.geometry.coordinates); return Math.hypot(p.x - e.point.x, p.y - 17 - e.point.y); };   // 17: middle of the pin is above its tip
-    openPopup(e.features.sort((a, b) => away(a) - away(b))[0].properties.id);
+    const id = e.features.sort((a, b) => away(a) - away(b))[0].properties.id;
+    const group = groupOf.get(id);
+    group.length > 1 ? openGroup(group) : openPopup(id);
   });
   map.on("mouseenter", ["places", "dots"], () => map.getCanvas().style.cursor = "pointer");
   map.on("mouseleave", ["places", "dots"], () => map.getCanvas().style.cursor = "");
