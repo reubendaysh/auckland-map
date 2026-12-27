@@ -71,7 +71,7 @@
     #panel { top: 8px; left: 8px; right: 8px; width: auto; max-height: 55%; padding: 10px; gap: 8px; }
     h1 { font-size: 19px; }
     #sync { left: 8px; bottom: 56px; }
-    .maplibregl-ctrl-group { display: none; }   /* pinch to zoom instead */
+    .maplibregl-ctrl-group:has(.maplibregl-ctrl-zoom-in) { display: none; }   /* pinch to zoom instead */
     /* On phones the card sits along the bottom of the map, so it can't be cut off */
     .maplibregl-popup { top: auto; right: 0; bottom: 0; flex-direction: column; transform: none !important; }
     .maplibregl-popup-content { box-sizing: border-box; width: 100%; }
@@ -167,6 +167,17 @@ const map = new maplibregl.Map({
   zoom: 11,
 });
 map.addControl(new maplibregl.NavigationControl(), "bottom-right");
+
+// The "where am I" button: a dot for your position that follows you as you move.
+// Your location stays in the browser; it isn't saved or sent anywhere by this page.
+const locate = new maplibregl.GeolocateControl({
+  positionOptions: { enableHighAccuracy: true },
+  trackUserLocation: true,
+});
+map.addControl(locate, "bottom-right");
+locate.on("error", e => say(e.code === 1
+  ? "Location is blocked. Allow it for this site in your browser settings."
+  : "Couldn't find your location.", true));
 map.on("error", e => say("Map error: " + e.error.message, true));
 
 const categoryOf = name => categories.find(c => c.name === name) || { color: "#888888" };
