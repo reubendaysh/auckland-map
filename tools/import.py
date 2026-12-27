@@ -7,6 +7,7 @@ Skips anything already listed (same OpenStreetMap entry, or same name within 1 k
 and gives each new place the next unused id.
 """
 import json, math, sys, unicodedata
+from collections import Counter
 
 
 def plain(name):
@@ -26,12 +27,22 @@ def names(place):
 def same(a, b):
     # a regional park is one place, however far apart its pieces are
     near = 50000 if "Regional Park" in a["name"] else 1000
+    if "Food & drink" in (a.get("category"), b.get("category")):
+        near = 60   # two branches of a café down the road are two places
     return bool(a.get("osm") and a.get("osm") == b.get("osm")) or (
         bool(names(a) & names(b)) and metres(a, b) < near)
 
 
 FOOD = {"cafe", "restaurant", "fast_food", "bar", "pub", "ice_cream", "food_court", "biergarten"}
+FOOD_SHOPS = {"bakery", "pastry", "confectionery", "chocolate", "deli", "winery", "wine"}
+MAKERS = {"brewery", "winery", "distillery"}
 KINDS = {"cafe": "Café", "fast_food": "Takeaway"}
+CHAIN_SIZE = 5   # this many food places sharing a name counts as a chain
+
+
+def is_food(tags):
+    return (tags.get("amenity") in FOOD or tags.get("shop") in FOOD_SHOPS
+            or tags.get("craft") in MAKERS or tags.get("microbrewery") == "yes")
 
 
 def category_of(tags):
@@ -51,8 +62,8 @@ def category_of(tags):
     if tourism in ("museum", "gallery"): return "Museums & galleries"
     if tourism == "viewpoint": return "Lookouts"
     if historic: return "Historic sites"
+    if is_food(tags): return "Food & drink"
     if tags.get("shop") or amenity == "marketplace": return "Shopping"
-    if amenity in FOOD or tags.get("craft") in ("brewery", "winery"): return "Food & drink"
     if tourism == "attraction": return "Attractions"
     return None
 
@@ -61,6 +72,15 @@ def kind_of(tags):
     """The more exact type shown on the card, such as Café or Statue."""
     if tags.get("leisure") in ("park", "nature_reserve"):
         return "Park" if tags["leisure"] == "park" else "Nature reserve"
+    if is_food(tags):
+        # name it after the tag that makes it food: a café with another shop tag is still a café
+        key = next((k for k, group in (("craft", MAKERS), ("shop", FOOD_SHOPS), ("amenity", FOOD))
+                    if tags.get(k) in group), None)
+        kind = KINDS.get(tags[key], tags[key].replace("_", " ").capitalize()) if key else None
+        cuisine = tags.get("cuisine", "").split(";")[0].strip()
+        if cuisine and cuisine not in ("coffee_shop", "regional", tags.get(key or "")):
+            kind = " · ".join(filter(None, [kind, cuisine.replace("_", " ").capitalize()]))
+        return kind
     for key in ("shop", "artwork_type", "memorial", "historic", "craft", "amenity", "tourism"):
         value = tags.get(key, "").split(";")[0]
         if value and value not in ("yes", "library", "memorial", "monument", "artwork", "attraction", "viewpoint"):
@@ -73,7 +93,8 @@ def junk(tags, category):
     name = plain(tags.get("name", ""))
     words = {"Gardens": ("community", "vegetable", "compost", "trial garden", "plant ideas"),
              "Libraries": ("toy library",), "Walks & parks": ("kayak",)}.get(category, ())
-    return (len(name) < 3 or name in ("lookout", "art gallery")
+    short = 2 if category == "Food & drink" else 3   # there are real cafés called M2 and O3
+    return (len(name) < short or tags.get("shop") == "vacant" or name in ("lookout", "art gallery")
             or tags.get("attraction") == "amusement_ride" or tags.get("access") == "private"
             or any(w in name for w in words))
 
@@ -126,13 +147,37 @@ def write(data):
         f.write('  "places": [\n%s\n  ]\n}\n' % ",\n".join(map(line, data["places"])))
 
 
+class Index:
+    """Places by name and OpenStreetMap entry: the only ones same() could match."""
+    def __init__(self, places=()):
+        self.found = {}
+        for place in places:
+            self.add(place)
+
+    def keys(self, place):
+        return [*names(place), place.get("osm")]
+
+    def add(self, place):
+        for key in self.keys(place):
+            if key:
+                self.found.setdefault(key, []).append(place)
+
+    def like(self, place):
+        return [p for key in self.keys(place) if key for p in self.found.get(key, [])]
+
+
 def main(export, category=None):
     data = json.load(open("places.json", encoding="utf-8"))
     names = [c["name"] for c in data["categories"]]
     assert category is None or category in names, "Add the category to places.json first"
 
+    features = json.load(open(export, encoding="utf-8"))["features"]
+    branches = Counter(plain(f["properties"].get("name", "")) for f in features
+                       if is_food(f["properties"]))
+    skipped = Counter()
+
     found = []
-    for feature in json.load(open(export, encoding="utf-8"))["features"]:
+    for feature in features:
         tags = feature["properties"]
         point = middle(feature["geometry"])
         if "name" not in tags or point is None:
@@ -142,6 +187,13 @@ def main(export, category=None):
         if chosen not in names:
             print("No category for:", tags["name"])
             continue
+        if chosen == "Food & drink":
+            if tags.get("amenity") in ("bar", "pub", "biergarten") and tags.get("craft") not in MAKERS:
+                skipped["bars and pubs"] += 1
+                continue
+            if "brand" in tags or branches[plain(tags["name"])] >= CHAIN_SIZE and plain(tags["name"]) != "lunch bar":
+                skipped["chain outlets"] += 1
+                continue
         if junk(tags, chosen):
             print("Left out:", tags["name"])
             continue
@@ -155,12 +207,16 @@ def main(export, category=None):
             place["wikidata"] = tags["wikidata"]
         found.append(place)
 
+    for what, count in skipped.items():
+        print("Skipped", count, what)
+
     # Where the export lists a place twice, keep the entry with more information
     found.sort(key=len, reverse=True)
     next_id = max(p["id"] for p in data["places"]) + 1
     new = []
+    listed, added = Index(data["places"]), Index()
     for place in found:
-        old = next((p for p in data["places"] if same(p, place)), None)
+        old = next((p for p in listed.like(place) if same(p, place)), None)
         if old:   # already listed: keep what's there and fill in what's missing
             # only an entry of the same type may move the pin (a park can share a beach's name)
             fresh = ("lat", "lng", "osm") if old["category"] == place["category"] else ()
@@ -170,10 +226,11 @@ def main(export, category=None):
                 old["category"] = place["category"]
                 print("Moved:", old["name"], "->", old["category"])
             print("Already listed:", place["name"])
-        elif any(same(p, place) for p in new):
+        elif any(same(p, place) for p in added.like(place)):
             print("Listed twice in export:", place["name"])
         else:
             new.append(place)
+            added.add(place)
 
     for place in sorted(new, key=lambda p: plain(p["name"])):
         data["places"].append({"id": next_id, **place})
