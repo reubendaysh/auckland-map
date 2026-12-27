@@ -39,7 +39,14 @@
 
   #section { display: flex; flex-direction: column; min-height: 0; }
   .head { display: flex; justify-content: space-between; font-size: 16px; font-weight: 600; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
-  #list { overflow-y: auto; min-height: 0; }
+  #listBox { position: relative; display: flex; flex-direction: column; min-height: 0; }
+  #list { overflow-y: auto; min-height: 0; overscroll-behavior: contain; }
+  /* a fade and arrow along the bottom while there's more list below */
+  #listBox.more::after {
+    content: "▾"; position: absolute; left: 0; right: 0; bottom: 0; height: 34px; pointer-events: none;
+    display: flex; align-items: flex-end; justify-content: center; font-size: 18px; line-height: 1; color: var(--pink);
+    background: linear-gradient(rgba(34, 34, 48, 0), rgba(34, 34, 48, .96));
+  }
   .row {
     display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 4px;
     background: none; border: 0; border-radius: 2px; color: inherit; font: inherit; text-align: left; cursor: pointer;
@@ -108,8 +115,14 @@
   .maplibregl-user-location-accuracy-circle { background: rgba(130, 130, 220, .18); }
 
   @media (max-width: 600px) {
-    #panel { top: 8px; left: 8px; right: 8px; width: auto; max-height: 55%; padding: 10px; gap: 8px; }
-    h1 { font-size: 19px; }
+    #panel { top: 8px; left: 8px; right: 8px; width: auto; max-height: 64%; padding: 10px; gap: 7px; }
+    #heading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+    /* one row of icons that swipes sideways; the half-shown one hints there are more */
+    #tabs { display: flex; flex-shrink: 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior: contain; }
+    #tabs::-webkit-scrollbar { display: none; }
+    .tab { flex: 0 0 calc((100% - 24px) / 6.5); padding: 6px 0 2px; }
+    h1 { font-size: 18px; white-space: nowrap; }
+    #total { white-space: nowrap; }
     #sync { left: 8px; bottom: 10px; }
     .maplibregl-ctrl-bottom-right { z-index: 3; }   /* the opened credits go over the sync buttons */
     .maplibregl-ctrl-group:has(.maplibregl-ctrl-zoom-in) { display: none; }   /* pinch to zoom instead */
@@ -125,7 +138,7 @@
 <div id="map"></div>
 
 <div id="panel">
-  <div>
+  <div id="heading">
     <h1>Auckland Collectables</h1>
     <div id="total"></div>
   </div>
@@ -133,7 +146,7 @@
   <div id="tabs"></div>
   <div id="section" hidden>
     <div class="head"><span id="sectionName"></span><span id="sectionCount"></span></div>
-    <div id="list"></div>
+    <div id="listBox"><div id="list"></div></div>
   </div>
   <label><input type="checkbox" id="hideVisited"> Hide visited</label>
 </div>
@@ -389,6 +402,14 @@ const fromYou = place => metres(place, you.latitude, you.longitude);
 const distanceText = m => m < 995 ? Math.round(m / 10) * 10 + " m"
   : (m / 1000).toFixed(m < 9950 ? 1 : 0) + " km";
 
+// Shows the arrow under the list only when some of it is still out of sight
+function showMore() {
+  const list = $("list");
+  $("listBox").classList.toggle("more", list.scrollHeight - list.scrollTop - list.clientHeight > 4);
+}
+$("list").onscroll = showMore;
+new ResizeObserver(showMore).observe($("list"));
+
 // Redraws the pins, counts and list. Call it after anything changes.
 function render() {
   const inTab = p => selected === ALL.name || p.category === selected;
@@ -430,6 +451,7 @@ function render() {
   const scrolled = $("list").scrollTop;
   $("list").replaceChildren(...sorted.map(listRow));
   $("list").scrollTop = scrolled;
+  showMore();
 }
 $("hideVisited").onchange = render;
 $("search").oninput = () => {
