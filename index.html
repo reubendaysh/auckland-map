@@ -28,13 +28,13 @@
   #tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
   .tab {
     display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 0 4px;
-    background: rgba(255, 255, 255, .06); border: 0; border-bottom: 3px solid transparent; border-radius: 2px; color: var(--text); cursor: pointer;
+    background: rgba(255, 255, 255, .06); border: 0; border-bottom: 3px solid transparent; border-radius: 2px; color: var(--colour); cursor: pointer;
   }
-  .tab[aria-pressed="true"] { background: #f2f2f6; border-bottom-color: var(--pink); color: #1d1d28; }
+  .tab[aria-pressed="true"] { background: rgba(255, 255, 255, .2); border-bottom-color: var(--pink); }
   /* Icons are used as cut-out shapes, so they can be any colour */
   .icon { width: 22px; height: 22px; flex-shrink: 0; background: currentColor; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
   .count { font: 11px/1.4 Barlow, system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--text); }
-  .tab[aria-pressed="true"] .count { color: #1d1d28; }
+
   #section { display: flex; flex-direction: column; min-height: 0; }
   .head { display: flex; justify-content: space-between; font-size: 16px; font-weight: 600; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
   #list { overflow-y: auto; min-height: 0; }
@@ -61,7 +61,7 @@
   .maplibregl-popup { z-index: 3; }
   .maplibregl-popup-content { background: var(--card); color: var(--text); border-radius: 2px; padding: 14px 16px; }
   .maplibregl-popup-content a { display: block; color: var(--text); }
-  .maplibregl-popup-close-button { color: var(--text); font-size: 18px; padding: 2px 8px; }
+  .maplibregl-popup-close-button { z-index: 1; color: var(--text); font-size: 18px; padding: 2px 8px; background: rgba(0, 0, 0, .55); }
   /* the little pointer matches the card, whichever side it is on */
   .maplibregl-popup-anchor-top .maplibregl-popup-tip, .maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
   .maplibregl-popup-anchor-top-right .maplibregl-popup-tip { border-bottom-color: var(--card); }
@@ -69,14 +69,18 @@
   .maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip { border-top-color: var(--card); }
   .maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: var(--card); }
   .maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: var(--card); }
-  .card strong { display: block; padding-right: 12px; font: 700 23px/1.1 "Barlow Condensed", system-ui, sans-serif; text-transform: uppercase; letter-spacing: .02em; }
+  .card strong { display: block; font: 700 23px/1.1 "Barlow Condensed", system-ui, sans-serif; text-transform: uppercase; letter-spacing: .02em; }
   .card .category { margin-top: 2px; font: 600 15px "Barlow Condensed", system-ui, sans-serif; text-transform: uppercase; letter-spacing: .05em; color: var(--pink); }
   .card { width: 240px; }
   .card button { font: inherit; padding: 6px 10px; margin-top: 8px; cursor: pointer; background: #f2f2f6; color: #1d1d28; border: 0; border-radius: 2px; }
+  .card strong { margin-top: 10px; }
   .card .gmaps { margin-top: 8px; padding: 6px; border: 1px solid var(--line); border-radius: 2px; text-align: center; }
-  .photo { margin-top: 8px; min-height: 150px; font-size: 12px; overflow-wrap: anywhere; }
+  /* the photo sits across the very top of the card, edge to edge */
+  .photo { position: relative; display: flex; align-items: center; justify-content: center; height: 140px; margin: -14px -16px 0; background: #15151f; font-size: 12px; text-align: center; overflow: hidden; }
   /* "contain" shows the whole photo, so tall things like towers aren't cropped */
-  .photo img { display: block; width: 100%; height: 120px; object-fit: contain; background: #15151f; }
+  .photo a { width: 100%; height: 100%; }
+  .photo img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .photo .credit { position: absolute; right: 0; bottom: 0; padding: 1px 6px; background: rgba(0, 0, 0, .6); font-size: 10px; pointer-events: none; }
 
   /* ----- Map buttons ----- */
   .maplibregl-ctrl-group { background: var(--glass); border-radius: 3px; }
@@ -399,7 +403,7 @@ async function wikipediaPhoto(place) {
   const page = Object.values(data.query.pages)[0];
   if (!page.thumbnail) return null;
   // The photo's own page shows who took it and its licence
-  return { image: page.thumbnail.source, caption: "Photo: Wikipedia",
+  return { image: page.thumbnail.source,
            link: "https://en.wikipedia.org/wiki/File:" + encodeURIComponent(page.pageimage) };
 }
 
@@ -423,7 +427,7 @@ async function mapillaryPhoto(place) {
   const photo = normal.find(facing) || normal[0] || nearest[0];
   if (!photo) return null;
   return { image: photo.thumb_1024_url, link: "https://www.mapillary.com/app/?pKey=" + photo.id,
-           caption: `Mapillary: ${photo.creator?.username || "Unknown"}, CC BY-SA, ${away(photo)} m away` };
+           credit: `Mapillary: ${photo.creator?.username || "Unknown"}, CC BY-SA, ${away(photo)} m away` };
 }
 
 // Wikipedia's photo if there is one, otherwise street level from Mapillary
@@ -438,10 +442,12 @@ function addPhoto(box, place) {
   slot.textContent = "Looking for a photo...";
   findPhoto(place).then(photo => {
     if (!photo) return slot.textContent = "No photo found";
-    const image = Object.assign(new Image(), { src: photo.image, alt: "Photo for " + place.name });
-    const link = Object.assign(document.createElement("a"),
-      { href: photo.link, target: "_blank", textContent: photo.caption });
-    slot.replaceChildren(image, link);
+    // Tapping the photo opens its own page
+    const link = Object.assign(document.createElement("a"), { href: photo.link, target: "_blank" });
+    link.append(Object.assign(new Image(), { src: photo.image, alt: "Photo for " + place.name }));
+    slot.replaceChildren(link);
+    // Mapillary's licence asks for the photographer's name, so it sits in the photo's corner
+    if (photo.credit) slot.append(Object.assign(document.createElement("span"), { className: "credit", textContent: photo.credit }));
   }).catch(error => slot.textContent = "Photo: " + error.message);
 }
 
@@ -458,6 +464,10 @@ function openPopup(id) {
   // textContent (not innerHTML) so a place's name can't run code
   const add = (tag, text) => box.appendChild(Object.assign(document.createElement(tag), { textContent: text }));
 
+  addPhoto(box, place);
+  // Searches Google Maps for the name, centred on this spot
+  Object.assign(add("a", "See on Google Maps"), { className: "gmaps", target: "_blank",
+    href: `https://www.google.com/maps/search/${encodeURIComponent(place.name)}/@${place.lat},${place.lng},17z` });
   add("strong", place.name);
   add("div", place.category).className = "category";
   if (/^https?:/.test(place.website)) Object.assign(add("a", "Website"), { href: place.website, target: "_blank" });
@@ -472,11 +482,6 @@ function openPopup(id) {
     render();
   };
 
-  // Searches Google Maps for the name, centred on this spot
-  Object.assign(add("a", "See on Google Maps"), { className: "gmaps", target: "_blank",
-    href: `https://www.google.com/maps/search/${encodeURIComponent(place.name)}/@${place.lat},${place.lng},17z` });
-
-  addPhoto(box, place);
 
   // With no "anchor" set, the card opens on whichever side of the pin has room
   box.className = "card";
