@@ -19,11 +19,15 @@ def metres(a, b):
     return math.hypot((a["lat"] - b["lat"]) * 111000, east)
 
 
+def names(place):
+    return {plain(part) for part in place["name"].split(" / ")}
+
+
 def same(a, b):
     # a regional park is one place, however far apart its pieces are
     near = 50000 if "Regional Park" in a["name"] else 1000
     return bool(a.get("osm") and a.get("osm") == b.get("osm")) or (
-        plain(a["name"]) == plain(b["name"]) and metres(a, b) < near)
+        bool(names(a) & names(b)) and metres(a, b) < near)
 
 
 FOOD = {"cafe", "restaurant", "fast_food", "bar", "pub", "ice_cream", "food_court", "biergarten"}
@@ -66,7 +70,9 @@ def junk(tags, category):
     name = plain(tags.get("name", ""))
     words = {"Gardens": ("community", "vegetable", "compost", "trial garden", "plant ideas"),
              "Libraries": ("toy library",), "Walks & parks": ("kayak",)}.get(category, ())
-    return len(name) < 3 or tags.get("access") == "private" or any(w in name for w in words)
+    return (len(name) < 3 or name in ("lookout", "art gallery")
+            or tags.get("attraction") == "amusement_ride" or tags.get("access") == "private"
+            or any(w in name for w in words))
 
 
 def write(data):
@@ -114,6 +120,10 @@ def main(export, category=None):
         if old:   # already listed: take OpenStreetMap's position, keep the rest
             old.update({k: v for k, v in place.items() if k in ("lat", "lng", "osm")
                         or (k not in old)})
+            # a historic building that is now known to be a museum or lookout moves there
+            if old["category"] == "Historic sites" and place["category"] in ("Museums & galleries", "Lookouts"):
+                old["category"] = place["category"]
+                print("Moved:", old["name"], "->", old["category"])
             print("Already listed:", place["name"])
         elif any(same(p, place) for p in new):
             print("Listed twice in export:", place["name"])
