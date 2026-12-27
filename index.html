@@ -101,7 +101,7 @@
   }
   .maplibregl-user-location-dot { box-shadow: 0 0 0 3px #b9b9c4, 0 1px 6px 3px rgba(0, 0, 0, .5); }
   .maplibregl-user-location-dot-stale { background: #6a6a76; }
-  .maplibregl-user-location-accuracy-circle { background: rgba(255, 255, 255, .12); }
+  .maplibregl-user-location-accuracy-circle { background: rgba(130, 130, 220, .18); }
 
   @media (max-width: 600px) {
     #panel { top: 8px; left: 8px; right: 8px; width: auto; max-height: 55%; padding: 10px; gap: 8px; }
@@ -196,50 +196,83 @@ async function loadPlaces() {
 }
 
 // ===== 3. THE MAP AND PANEL =====
-// The map's colours. Change any of these and refresh.
-const MAP = {
-  land: "#22223f", water: "#3b3970", park: "#17474a", sand: "#35332f", building: "#3a3f66", myBuilding: "#141528",
-  road: "#77778a", mainRoad: "#a3a2b0", roadEdge: "#17172c", path: "#55556e",
-  text: "#e6e6ee", textEdge: "#17172c",
+// The map's colours for each part of the day. Change any of these and refresh.
+const PALETTES = {
+  morning: { land: "#2b2a50", water: "#4a4788", park: "#1d5656", sand: "#4a4340", building: "#464b78",
+             road: "#85859a", mainRoad: "#b0aebd", roadEdge: "#1d1d36", path: "#62627c", text: "#e6e6ee", textEdge: "#1d1d36" },
+  day:     { land: "#e3ebf8", water: "#72d6f8", park: "#a8e0c6", sand: "#f8e6ae", building: "#abc4ec",
+             road: "#ffffff", mainRoad: "#ffffff", roadEdge: "#b9c7e0", path: "#c5d0e6", text: "#27345a", textEdge: "#ffffff" },
+  evening: { land: "#6d628c", water: "#6a78b8", park: "#4f7f78", sand: "#c4a282", building: "#8b7fae",
+             road: "#cfc3d6", mainRoad: "#eadbe2", roadEdge: "#564c74", path: "#988cae", text: "#fff6f2", textEdge: "#453c60" },
+  night:   { land: "#181830", water: "#2a2958", park: "#103638", sand: "#2a2828", building: "#2c3052",
+             road: "#5c5c72", mainRoad: "#81808f", roadEdge: "#101022", path: "#404058", text: "#d4d4e0", textEdge: "#101022" },
 };
+
+// Which set to use, going by the clock on your device.
+// To preview one, add ?time=day (or morning, evening, night) to the end of the address.
+function timeOfDay() {
+  const asked = new URLSearchParams(location.search).get("time");
+  if (Object.hasOwn(PALETTES, asked)) return asked;
+  const hour = new Date().getHours();
+  if (hour >= 6 && hour < 9) return "morning";   // 6am to 9am
+  if (hour >= 9 && hour < 18) return "day";      // 9am to 6pm
+  if (hour >= 18 && hour < 21) return "evening"; // 6pm to 9pm
+  return "night";
+}
+let period = timeOfDay();
 
 // Recolours the standard map style. It sorts the map's layers by what they show.
 function recolour(style) {
+  const colours = PALETTES[period];
   const layers = [];
   for (const layer of style.layers) {
     const what = layer["source-layer"] || "";
     const id = layer.id.toLowerCase();
     const paint = { ...layer.paint }, layout = { ...layer.layout };
+    const use = {};   // which colour each part takes, so it can be changed later
     // Left out: shaded relief, patterns, shop and bus stop icons, house numbers
     // 3D buildings are left out too, as their shading made some look darker than others
     if (["raster", "fill-extrusion"].includes(layer.type) || paint["fill-pattern"] || ["poi", "housenumber"].includes(what)) continue;
 
-    if (layer.type === "background") paint["background-color"] = MAP.land;
+    if (layer.type === "background") use["background-color"] = "land";
     else if (layer.type === "fill") {
-      paint["fill-color"] = what === "water" ? MAP.water
-        : what === "building" ? MAP.building
-        : what === "park" || /grass|wood|forest|park|cemetery|pitch/.test(id) ? MAP.park
-        : /sand|beach/.test(id) ? MAP.sand : MAP.land;
+      use["fill-color"] = what === "water" ? "water"
+        : what === "building" ? "building"
+        : what === "park" || /grass|wood|forest|park|cemetery|pitch/.test(id) ? "park"
+        : /sand|beach/.test(id) ? "sand" : "land";
       delete paint["fill-outline-color"];
       if (what === "building") { delete paint["fill-opacity"]; delete layer.maxzoom; }   // same shade at every zoom
     } else if (layer.type === "line") {
       delete paint["line-pattern"];
-      paint["line-color"] = what === "waterway" ? MAP.water
+      use["line-color"] = what === "waterway" ? "water"
         : what === "transportation" ? (
-            /casing/.test(id) ? MAP.roadEdge
-            : /motorway|trunk|primary/.test(id) ? MAP.mainRoad
-            : /path|track|pedestrian|rail/.test(id) ? MAP.path : MAP.road)
-        : what === "park" ? MAP.park : MAP.path;
+            /casing/.test(id) ? "roadEdge"
+            : /motorway|trunk|primary/.test(id) ? "mainRoad"
+            : /path|track|pedestrian|rail/.test(id) ? "path" : "road")
+        : what === "park" ? "park" : "path";
     } else if (layer.type === "symbol") {
       if (layout["icon-image"] && !layout["text-field"]) continue;          // one-way arrows and so on
       if (what === "transportation_name" && layout["icon-image"]) continue;  // road number signs
       delete layout["icon-image"];
-      Object.assign(paint, { "text-color": MAP.text, "text-halo-color": MAP.textEdge, "text-halo-width": 1.4 });
+      Object.assign(use, { "text-color": "text", "text-halo-color": "textEdge" });
+      paint["text-halo-width"] = 1.4;
     }
-    layers.push({ ...layer, paint, layout });
+    for (const [part, name] of Object.entries(use)) paint[part] = colours[name];
+    layers.push({ ...layer, paint, layout, metadata: { ...layer.metadata, use } });
   }
   return { ...style, layers };
 }
+
+// Repaints the map when the part of the day changes, if the page is left open
+setInterval(() => {
+  if (timeOfDay() === period || !map.getLayer("places")) return;
+  period = timeOfDay();
+  for (const layer of map.getStyle().layers) {
+    for (const [part, name] of Object.entries(layer.metadata?.use || {})) {
+      map.setPaintProperty(layer.id, part, PALETTES[period][name]);
+    }
+  }
+}, 60000);
 
 const map = new maplibregl.Map({
   container: "map",
@@ -345,41 +378,6 @@ function render() {
   $("list").replaceChildren(...[...shown].sort((a, b) => order(a) - order(b)).map(listRow));
 }
 $("hideVisited").onchange = render;
-
-// ----- Darker buildings where there's a place -----
-const footprints = new Map();   // place id -> the outline of the building it's in
-
-// Is the spot inside this outline? (counts how many edges are crossed going east)
-function inside([x, y], ring) {
-  let within = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [ax, ay] = ring[i], [bx, by] = ring[j];
-    if ((ay > y) !== (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) within = !within;
-  }
-  return within;
-}
-
-// Building outlines only arrive once you're zoomed in, so this runs each time the map settles
-function findBuildings() {
-  if (map.getZoom() < 14 || !map.getSource("mine")) return;
-  const layers = map.getStyle().layers.filter(l => l["source-layer"] === "building").map(l => l.id);
-  if (!layers.length) return;
-  let added = false;
-  for (const place of places) {
-    if (footprints.has(place.id)) continue;
-    const spot = [place.lng, place.lat];
-    for (const feature of map.queryRenderedFeatures(map.project(spot), { layers })) {
-      const { type, coordinates } = feature.geometry;
-      // one feature can hold several buildings, so keep only the one around the spot
-      const outline = (type === "Polygon" ? [coordinates] : coordinates).find(rings => inside(spot, rings[0]));
-      if (!outline) continue;
-      footprints.set(place.id, { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: outline } });
-      added = true;
-      break;
-    }
-  }
-  if (added) map.getSource("mine").setData({ type: "FeatureCollection", features: [...footprints.values()] });
-}
 
 // Draws a map pin: a rounded square with a dark edge, a soft fill and a small tail
 async function drawPin(category) {
@@ -588,7 +586,7 @@ function checkAddress() {
 window.onhashchange = checkAddress;   // link opened in a tab that's already here
 
 $("copyLink").onclick = async () => {
-  const link = location.href.split("#")[0] + "#t=" + pack(visited);
+  const link = location.origin + location.pathname + "#t=" + pack(visited);
   try {
     await navigator.clipboard.writeText(link);
     say(`Copied a link with ${visited.size} ticks.`);
@@ -621,11 +619,6 @@ map.on("load", async () => {
   for (const c of [...categories, { ...categoryOf(), name: "" }]) {
     map.addImage("pin:" + c.name, await drawPin(c), { pixelRatio: 64 / 30 });   // 30 = width on screen
   }
-  map.addSource("mine", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-  // goes underneath the street names
-  const labels = map.getStyle().layers.find(l => l.type === "symbol")?.id;
-  map.addLayer({ id: "mine", type: "fill", source: "mine", paint: { "fill-color": MAP.myBuilding } }, labels);
-  map.on("idle", findBuildings);
   map.addSource("places", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
   map.addLayer({
     id: "places", type: "symbol", source: "places",
