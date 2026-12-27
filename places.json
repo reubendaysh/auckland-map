@@ -1,10 +1,22 @@
 {
-  "rules": "Give every place its own id number. Never change or reuse one, or old ticks will point at the wrong place. wikipedia is optional: an article title, to show its main photo. icon is a file in the icons folder.",
+  "rules": "Give every place its own id number. Never change or reuse one, or old ticks will point at the wrong place. wikipedia is optional: an article title, to show its main photo. icon is a file in the icons folder. kind is optional: the type shown on the card.",
   "categories": [
     {"name": "Attractions", "color": "#e63946", "icon": "star.svg"},
     {"name": "Museums & galleries", "color": "#9d4edd", "icon": "museum.svg"},
     {"name": "Lookouts", "color": "#f77f00", "icon": "observation-tower.svg"},
-    {"name": "Beaches", "color": "#ffd60a", "icon": "beach.svg"}
+    {"name": "Beaches", "color": "#ffd60a", "icon": "beach.svg"},
+    {"name": "Waterfalls", "color": "#3fa9f5", "icon": "waterfall.svg"},
+    {"name": "Walks", "color": "#8bc34a", "icon": "shoe.svg"},
+    {"name": "Regional parks", "color": "#2e9e6b", "icon": "park.svg"},
+    {"name": "Gardens", "color": "#e86fb0", "icon": "garden.svg"},
+    {"name": "Campsites", "color": "#c98a4b", "icon": "campsite.svg"},
+    {"name": "Historic sites", "color": "#b0a18e", "icon": "castle.svg"},
+    {"name": "Memorials", "color": "#8fa3bf", "icon": "monument.svg"},
+    {"name": "Public art", "color": "#ff6f91", "icon": "art-gallery.svg"},
+    {"name": "Libraries", "color": "#5c7cfa", "icon": "library.svg"},
+    {"name": "Food & drink", "color": "#ff9f5a", "icon": "restaurant.svg"},
+    {"name": "Shopping", "color": "#26c6b8", "icon": "shop.svg"},
+    {"name": "Wildlife", "color": "#a3b833", "icon": "zoo.svg"}
   ],
   "places": [
     {"id": 1, "name": "Sky Tower", "category": "Attractions", "lat": -36.8485, "lng": 174.7622, "wikipedia": "Sky Tower (Auckland)"},

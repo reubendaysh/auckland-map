@@ -27,7 +27,7 @@
   #total { opacity: .7; font-size: 13px; }
   #search { box-sizing: border-box; width: 100%; flex-shrink: 0; padding: 5px 9px; font: 16px Barlow, system-ui, sans-serif; color: var(--text); background: rgba(255, 255, 255, .08); border: 1px solid var(--line); border-radius: 2px; }
   #search::placeholder { color: rgba(242, 242, 246, .55); }
-  #tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  #tabs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
   .tab {
     display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 0 4px;
     background: rgba(255, 255, 255, .06); border: 0; border-bottom: 3px solid transparent; border-radius: 2px; color: var(--colour); cursor: pointer;
@@ -327,6 +327,8 @@ locate.on("geolocate", position => {
   if (!you || metres({ lat: latitude, lng: longitude }, you.latitude, you.longitude) > 30) {
     you = { latitude, longitude };
     if (places.length) render();
+    const line = document.querySelector(".card .category");
+    if (line) describe(line);
   }
 });
 map.on("rotate", turnArrow);
@@ -343,7 +345,9 @@ function iconShape(category) {
 
 // One icon button for "All places" and one for each category
 function buildTabs() {
-  for (const c of [ALL, ...categories]) {
+  // a category's button appears once it has at least one place
+  const used = categories.filter(c => places.some(p => p.category === c.name));
+  for (const c of [ALL, ...used]) {
     const tab = Object.assign(document.createElement("button"), { className: "tab", title: c.name });
     tab.setAttribute("aria-label", c.name);
     tab.style.setProperty("--colour", c.color);
@@ -403,7 +407,7 @@ function render() {
   });
 
   const tally = list => `${list.filter(p => visited.has(p.id)).length}/${list.length}`;
-  for (const c of [ALL, ...categories]) {
+  for (const c of [ALL, ...categories.filter(c => c.tab)]) {
     const own = c === ALL ? places : places.filter(p => p.category === c.name);
     c.counter.textContent = tally(own);
     c.tab.setAttribute("aria-pressed", selected === c.name);
@@ -540,6 +544,12 @@ function addPhoto(box, place) {
   }).catch(error => slot.textContent = "Photo: " + error.message);
 }
 
+// The line under the name: category, type and how far away it is
+function describe(line) {
+  const place = places.find(p => p.id === Number(line.dataset.place));
+  line.textContent = line.dataset.about + (you ? " · " + distanceText(fromYou(place)) : "");
+}
+
 // How far the card sits from the spot, so it doesn't cover the pin above it
 const CARD_OFFSET = {
   top: [0, 4], "top-left": [0, 4], "top-right": [0, 4],
@@ -558,7 +568,11 @@ function openPopup(id) {
   Object.assign(add("a", "See on Google Maps"), { className: "gmaps", target: "_blank",
     href: `https://www.google.com/maps/search/${encodeURIComponent(place.name)}/@${place.lat},${place.lng},17z` });
   add("strong", place.name);
-  add("div", place.category).className = "category";
+  const details = add("div", "");
+  details.className = "category";
+  details.dataset.about = [place.category, place.kind].filter(Boolean).join(" · ");
+  details.dataset.place = place.id;
+  describe(details);
   if (/^https?:/.test(place.website)) Object.assign(add("a", "Website"), { href: place.website, target: "_blank" });
 
   const button = add("button", "");

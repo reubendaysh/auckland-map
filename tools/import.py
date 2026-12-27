@@ -1,6 +1,7 @@
 """Adds places from an Overpass Turbo GeoJSON export to places.json.
 
-    python3 tools/import.py export.geojson Beaches
+    python3 tools/import.py export.geojson            (sorts by OpenStreetMap tags)
+    python3 tools/import.py export.geojson Beaches    (puts everything in one category)
 
 Skips anything already listed (same OpenStreetMap entry, or same name within 1 km)
 and gives each new place the next unused id.
@@ -23,6 +24,38 @@ def same(a, b):
         plain(a["name"]) == plain(b["name"]) and metres(a, b) < 1000)
 
 
+FOOD = {"cafe", "restaurant", "fast_food", "bar", "pub", "ice_cream", "food_court", "biergarten"}
+KINDS = {"cafe": "Café", "fast_food": "Takeaway"}
+
+
+def category_of(tags):
+    """Which category an OpenStreetMap entry belongs in, or None."""
+    historic, tourism, amenity = tags.get("historic"), tags.get("tourism"), tags.get("amenity")
+    if tags.get("natural") == "beach": return "Beaches"
+    if tags.get("waterway") == "waterfall": return "Waterfalls"
+    if tags.get("route") in ("hiking", "foot"): return "Walks"
+    if "Regional Park" in tags.get("name", ""): return "Regional parks"
+    if tags.get("leisure") == "garden": return "Gardens"
+    if tourism == "camp_site": return "Campsites"
+    if historic in ("memorial", "monument"): return "Memorials"
+    if tourism == "artwork": return "Public art"
+    if amenity == "library": return "Libraries"
+    if tourism in ("zoo", "aquarium"): return "Wildlife"
+    if historic: return "Historic sites"
+    if tags.get("shop") or amenity == "marketplace": return "Shopping"
+    if amenity in FOOD or tags.get("craft") in ("brewery", "winery"): return "Food & drink"
+    return None
+
+
+def kind_of(tags):
+    """The more exact type shown on the card, such as Café or Statue."""
+    for key in ("shop", "artwork_type", "memorial", "historic", "craft", "amenity", "tourism"):
+        value = tags.get(key, "").split(";")[0]
+        if value and value not in ("yes", "library", "memorial", "monument", "artwork"):
+            return KINDS.get(value, value.replace("_", " ").capitalize())
+    return None
+
+
 def write(data):
     line = lambda o: "    " + json.dumps(o, ensure_ascii=False)
     with open("places.json", "w", encoding="utf-8") as f:
@@ -31,9 +64,10 @@ def write(data):
         f.write('  "places": [\n%s\n  ]\n}\n' % ",\n".join(map(line, data["places"])))
 
 
-def main(export, category):
+def main(export, category=None):
     data = json.load(open("places.json", encoding="utf-8"))
-    assert category in [c["name"] for c in data["categories"]], "Add the category to places.json first"
+    names = [c["name"] for c in data["categories"]]
+    assert category is None or category in names, "Add the category to places.json first"
 
     found = []
     for feature in json.load(open(export, encoding="utf-8"))["features"]:
@@ -41,10 +75,16 @@ def main(export, category):
         if "name" not in tags or feature["geometry"]["type"] != "Point":
             continue
         lng, lat = feature["geometry"]["coordinates"]
-        place = {"name": tags["name"], "category": category, "lat": round(lat, 5),
+        chosen = category or category_of(tags)
+        if chosen not in names:
+            print("No category for:", tags["name"])
+            continue
+        place = {"name": tags["name"], "category": chosen, "lat": round(lat, 5),
                  "lng": round(lng, 5), "osm": tags["@id"]}
         if tags.get("wikipedia", "").startswith("en:"):
             place["wikipedia"] = tags["wikipedia"][3:]
+        if kind_of(tags):
+            place["kind"] = kind_of(tags)
         if "wikidata" in tags:
             place["wikidata"] = tags["wikidata"]
         found.append(place)
@@ -72,4 +112,4 @@ def main(export, category):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    main(*sys.argv[1:3])
