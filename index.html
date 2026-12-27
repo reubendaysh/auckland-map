@@ -106,7 +106,8 @@
   @media (max-width: 600px) {
     #panel { top: 8px; left: 8px; right: 8px; width: auto; max-height: 55%; padding: 10px; gap: 8px; }
     h1 { font-size: 19px; }
-    #sync { left: 8px; bottom: 56px; }
+    #sync { left: 8px; bottom: 10px; }
+    .maplibregl-ctrl-bottom-right { z-index: 3; }   /* the opened credits go over the sync buttons */
     .maplibregl-ctrl-group:has(.maplibregl-ctrl-zoom-in) { display: none; }   /* pinch to zoom instead */
     /* On phones the card sits along the bottom of the map, so it can't be cut off */
     .maplibregl-popup { top: auto; right: 0; bottom: 0; flex-direction: column; transform: none !important; }
@@ -292,6 +293,22 @@ map.addControl(locate, "bottom-right");
 locate.on("error", e => say(e.code === 1
   ? "Location is blocked. Allow it for this site in your browser settings."
   : "Couldn't find your location.", true));
+
+// If you've already allowed location for this site, switch it on without asking
+async function turnOnLocation() {
+  try {
+    const permission = await navigator.permissions.query({ name: "geolocation" });
+    if (permission.state === "granted") locate.trigger();
+  } catch {}   // some browsers can't say, so the button is there instead
+}
+
+// On phones the map credits start open and cover the bottom, so fold them into the (i) button
+setTimeout(() => {
+  if (innerWidth > 600) return;
+  const credits = document.querySelector(".maplibregl-ctrl-attrib");
+  credits?.classList.remove("maplibregl-compact-show");
+  credits?.removeAttribute("open");
+}, 4000);
 
 // Point the arrow the way you're travelling (phones only report this while you move)
 let heading = 0;
@@ -633,6 +650,7 @@ map.on("load", async () => {
   map.on("mouseenter", "places", () => map.getCanvas().style.cursor = "pointer");
   map.on("mouseleave", "places", () => map.getCanvas().style.cursor = "");
   render();
+  turnOnLocation();
 });
 </script>
 </body>
