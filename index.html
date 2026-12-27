@@ -5,31 +5,75 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Auckland Collectables</title>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@600;700&display=swap">
 <script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
 <style>
+  /* The see-through dark colour behind the panel and buttons. The last number is how solid it is. */
+  :root { --glass: rgba(13, 17, 24, .78); --line: rgba(255, 255, 255, .16); --text: #f2f4f8; }
   html, body { height: 100%; margin: 0; }
-  body { display: flex; font: 14px/1.4 system-ui, sans-serif; }
-  #panel { box-sizing: border-box; width: 280px; flex-shrink: 0; overflow-y: auto; padding: 16px; background: #14232b; color: #eef3f1; }
-  #map { flex: 1; min-height: 0; }
-  h1 { font-size: 20px; margin: 0 0 2px; }
-  label { display: flex; align-items: center; gap: 8px; padding: 5px 0; cursor: pointer; }
-  .dot { width: 12px; height: 12px; border-radius: 50%; }
-  .count { margin-left: auto; opacity: .7; font-variant-numeric: tabular-nums; }
-  hr { border: 0; border-top: 1px solid #34505c; margin: 12px 0; }
-  button { font: inherit; padding: 6px 10px; margin-top: 8px; cursor: pointer; }
-  #pasteBox { box-sizing: border-box; width: 100%; margin-top: 8px; padding: 6px; font: 16px system-ui, sans-serif; }
+  body { font: 14px/1.4 Barlow, system-ui, sans-serif; }
+  #map { position: absolute; inset: 0; }
+  [hidden] { display: none !important; }
+
+  /* ----- The floating panel ----- */
+  #panel {
+    position: absolute; z-index: 2; top: 12px; left: 12px; width: 304px; max-height: calc(100% - 100px);
+    box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; padding: 14px;
+    background: var(--glass); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+    border: 1px solid var(--line); border-radius: 12px; color: var(--text);
+  }
+  h1, .head { font-family: "Barlow Condensed", system-ui, sans-serif; text-transform: uppercase; letter-spacing: .04em; }
+  h1 { font-size: 22px; line-height: 1.1; margin: 0; }
+  #total { opacity: .7; font-size: 13px; }
+  #tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .tab {
+    display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 0 4px;
+    background: rgba(255, 255, 255, .08); border: 0; border-radius: 8px; color: var(--colour); cursor: pointer;
+  }
+  .tab[aria-pressed="true"] { background: var(--colour); color: #10151c; }
+  /* Icons are used as cut-out shapes, so they can be any colour */
+  .icon { width: 22px; height: 22px; flex-shrink: 0; background: currentColor; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
+  .count { font: 11px/1.4 Barlow, system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--text); }
+  .tab[aria-pressed="true"] .count { color: #10151c; }
+  #section { display: flex; flex-direction: column; min-height: 0; }
+  .head { display: flex; justify-content: space-between; font-size: 16px; font-weight: 600; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+  #list { overflow-y: auto; min-height: 0; }
+  .row {
+    display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 4px;
+    background: none; border: 0; border-radius: 6px; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  }
+  .row:hover { background: rgba(255, 255, 255, .1); }
+  .row .icon { width: 16px; height: 16px; background: var(--colour); }
+  .row .tick { margin-left: auto; }
+  .row.done .name { opacity: .5; }
+  label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+
+  /* ----- Sync buttons, bottom left ----- */
+  #sync { position: absolute; z-index: 2; left: 12px; bottom: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; font-size: 12px; color: var(--text); }
+  #sync div { display: flex; gap: 6px; }
+  #sync button { font: inherit; padding: 4px 9px; background: var(--glass); color: inherit; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+  #pasteBox { width: 190px; padding: 3px 6px; font: 16px system-ui, sans-serif; border-radius: 6px; border: 0; }
+  #message { margin: 0; max-width: 270px; padding: 4px 9px; background: var(--glass); border-radius: 6px; }
+  #message:empty { display: none; }
+
+  /* ----- The card that opens on a place ----- */
+  .maplibregl-popup { z-index: 3; }
   .maplibregl-popup-content { color: #14232b; }
   .maplibregl-popup-content a { display: block; }
   .card { width: 240px; }
+  .card button { font: inherit; padding: 6px 10px; margin-top: 8px; cursor: pointer; }
   .card .gmaps { margin-top: 8px; padding: 6px; border: 1px solid #888; border-radius: 4px; text-align: center; }
   .photo { margin-top: 8px; min-height: 150px; font-size: 12px; overflow-wrap: anywhere; }
   /* "contain" shows the whole photo, so tall things like towers aren't cropped */
   .photo img { display: block; width: 100%; height: 120px; object-fit: contain; background: #e8ecee; }
+
   @media (max-width: 600px) {
-    body { flex-direction: column; }
-    #panel { width: 100%; max-height: 40%; }
+    #panel { top: 8px; left: 8px; right: 8px; width: auto; max-height: 55%; padding: 10px; gap: 8px; }
+    h1 { font-size: 19px; }
+    #sync { left: 8px; bottom: 56px; }
+    .maplibregl-ctrl-group { display: none; }   /* pinch to zoom instead */
     /* On phones the card sits along the bottom of the map, so it can't be cut off */
-    .maplibregl-popup { top: auto; right: 0; bottom: 0; flex-direction: column; transform: none !important; z-index: 3; }
+    .maplibregl-popup { top: auto; right: 0; bottom: 0; flex-direction: column; transform: none !important; }
     .maplibregl-popup-content { box-sizing: border-box; width: 100%; }
     .maplibregl-popup-tip { display: none; }
     .card { width: auto; }
@@ -37,45 +81,69 @@
 </style>
 </head>
 <body>
-<div id="panel">
-  <h1>Auckland Collectables</h1>
-  <div id="total"></div>
-  <hr>
-  <div id="categories"></div>
-  <hr>
-  <label><input type="checkbox" id="hideVisited"> Hide visited</label>
-  <hr>
-  <button id="copyLink">Copy sync link</button>
-  <input id="pasteBox" placeholder="Paste a sync link here">
-  <button id="addTicks">Add ticks from link</button>
-  <p id="message"></p>
-</div>
 <div id="map"></div>
 
+<div id="panel">
+  <div>
+    <h1>Auckland Collectables</h1>
+    <div id="total"></div>
+  </div>
+  <div id="tabs"></div>
+  <div id="section" hidden>
+    <div class="head"><span id="sectionName"></span><span id="sectionCount"></span></div>
+    <div id="list"></div>
+  </div>
+  <label><input type="checkbox" id="hideVisited"> Hide visited</label>
+</div>
+
+<div id="sync">
+  <p id="message"></p>
+  <div id="pasteRow" hidden>
+    <input id="pasteBox" placeholder="Paste a sync link here">
+    <button id="addTicks">Add</button>
+  </div>
+  <div>
+    <button id="copyLink">Copy sync link</button>
+    <button id="showPaste">Paste link</button>
+  </div>
+</div>
+
 <script>
-// The places and categories live in places.json. This file is just the app.
+// The places and categories live in places.json, and the icons in the icons folder.
+// This file is just the app.
 
 // ===== 1. SAVING (stays in this browser) =====
 const $ = id => document.getElementById(id);
-const say = text => $("message").textContent = text;
+
+// Shows a note above the sync buttons. It goes away by itself unless "stay" is true.
+let messageTimer;
+function say(text, stay) {
+  clearTimeout(messageTimer);
+  $("message").textContent = text;
+  if (!stay) messageTimer = setTimeout(() => $("message").textContent = "", 6000);
+}
 
 function load(key) {
   try { return JSON.parse(localStorage.getItem(key)) || []; } catch { return []; }
 }
 function save(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)); }
-  catch { say("This browser wouldn't save that."); }
+  catch { say("This browser wouldn't save that.", true); }
 }
 
 let categories = [];
 let places = [];
 const visited = new Set(load("ticks"));   // id numbers of the places you've ticked
-const switchedOff = new Set();            // categories that are unticked
+
+const ALL = { name: "All places", color: "#f2f4f8", icon: "all.svg" };
+let selected = ALL.name;   // which icon is picked
+let listOpen = false;      // is its list of places showing?
+let card;                  // the card that's open on the map
 
 // ===== 2. THE PLACES LIST =====
 // Fetched every time the page opens, so edits to places.json show up
 async function loadPlaces() {
-  say("Loading places...");
+  say("Loading places...", true);
   try {
     const response = await fetch("places.json", { cache: "no-cache" });   // check for a newer copy
     if (!response.ok) throw new Error("server replied " + response.status);
@@ -83,42 +151,115 @@ async function loadPlaces() {
     categories = data.categories;
     places = data.places;
     const repeated = new Set(places.map(p => p.id)).size < places.length;
-    say(repeated ? "Two places in places.json have the same id." : "");
-    buildSidebar();
+    say(repeated ? "Two places in places.json have the same id." : "", repeated);
+    buildTabs();
     render();
   } catch (error) {
-    say("Couldn't load places.json: " + error.message);
+    say("Couldn't load places.json: " + error.message, true);
   }
 }
 
-// ===== 3. THE MAP AND SIDEBAR =====
+// ===== 3. THE MAP AND PANEL =====
 const map = new maplibregl.Map({
   container: "map",
   style: "https://tiles.openfreemap.org/styles/liberty",
   center: [174.763, -36.85],   // longitude comes first here
   zoom: 11,
 });
-map.addControl(new maplibregl.NavigationControl());
-map.on("error", e => say("Map error: " + e.error.message));
+map.addControl(new maplibregl.NavigationControl(), "bottom-right");
+map.on("error", e => say("Map error: " + e.error.message, true));
 
-const colorOf = name => categories.find(c => c.name === name)?.color || "#888";
+const categoryOf = name => categories.find(c => c.name === name) || { color: "#888888" };
+const iconOf = category => "icons/" + encodeURIComponent(category.icon || "marker.svg");
 
-// Redraws dots and counts. Call it after anything changes.
+function iconShape(category) {
+  const shape = Object.assign(document.createElement("span"), { className: "icon" });
+  shape.style.maskImage = shape.style.webkitMaskImage = `url("${iconOf(category)}")`;
+  return shape;
+}
+
+// One icon button for "All places" and one for each category
+function buildTabs() {
+  for (const c of [ALL, ...categories]) {
+    const tab = Object.assign(document.createElement("button"), { className: "tab", title: c.name });
+    tab.setAttribute("aria-label", c.name);
+    tab.style.setProperty("--colour", c.color);
+    c.counter = Object.assign(document.createElement("span"), { className: "count" });
+    c.tab = tab;
+    tab.append(iconShape(c), c.counter);
+    tab.onclick = () => pickTab(c.name);
+    $("tabs").append(tab);
+  }
+}
+
+// Clicking an icon shows that category. Clicking it again closes or reopens its list.
+function pickTab(name) {
+  listOpen = name === selected ? !listOpen : true;
+  selected = name;
+  card?.remove();
+  render();
+}
+
+function listRow(place) {
+  const done = visited.has(place.id);
+  const category = categoryOf(place.category);
+  const row = Object.assign(document.createElement("button"), { className: done ? "row done" : "row" });
+  row.style.setProperty("--colour", category.color);
+  const name = Object.assign(document.createElement("span"), { className: "name", textContent: place.name });
+  const tick = Object.assign(document.createElement("span"), { className: "tick", textContent: done ? "✓" : "" });
+  row.append(iconShape(category), name, tick);
+  row.onclick = () => showPlace(place.id);
+  return row;
+}
+
+// Redraws the pins, counts and list. Call it after anything changes.
 function render() {
-  const shown = places.filter(p => !switchedOff.has(p.category) && !($("hideVisited").checked && visited.has(p.id)));
+  const inTab = p => selected === ALL.name || p.category === selected;
+  const shown = places.filter(p => inTab(p) && !($("hideVisited").checked && visited.has(p.id)));
+  const known = new Set(categories.map(c => c.name));
 
   map.getSource("places")?.setData({
     type: "FeatureCollection",
     features: shown.map(p => ({
       type: "Feature",
       geometry: { type: "Point", coordinates: [p.lng, p.lat] },
-      properties: { id: p.id, color: colorOf(p.category), visited: visited.has(p.id) },
+      properties: { id: p.id, pin: "pin:" + (known.has(p.category) ? p.category : ""), visited: visited.has(p.id) },
     })),
   });
 
   const tally = list => `${list.filter(p => visited.has(p.id)).length}/${list.length}`;
-  for (const c of categories) c.counter.textContent = tally(places.filter(p => p.category === c.name));
+  for (const c of [ALL, ...categories]) {
+    const own = c === ALL ? places : places.filter(p => p.category === c.name);
+    c.counter.textContent = tally(own);
+    c.tab.setAttribute("aria-pressed", selected === c.name);
+    if (selected === c.name) {
+      $("sectionName").textContent = c.name;
+      $("sectionCount").textContent = tally(own);
+    }
+  }
   $("total").textContent = "Visited " + tally(places);
+
+  $("section").hidden = !listOpen;
+  const order = p => categories.findIndex(c => c.name === p.category);
+  $("list").replaceChildren(...[...shown].sort((a, b) => order(a) - order(b)).map(listRow));
+}
+$("hideVisited").onchange = render;
+
+// Draws a map pin: a circle in the category's colour with its icon on top
+async function drawPin(category) {
+  const canvas = Object.assign(document.createElement("canvas"), { width: 64, height: 64 });
+  const ctx = canvas.getContext("2d");
+  ctx.beginPath();
+  ctx.arc(32, 32, 29, 0, 2 * Math.PI);
+  ctx.fillStyle = category.color;
+  ctx.fill();
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = "#10151c";
+  ctx.stroke();
+  const icon = new Image();
+  await new Promise(done => { icon.onload = icon.onerror = done; icon.src = iconOf(category); });
+  if (icon.naturalWidth) ctx.drawImage(icon, 15, 15, 34, 34);
+  return ctx.getImageData(0, 0, 64, 64);
 }
 
 // ----- Photos -----
@@ -222,27 +363,32 @@ function openPopup(id) {
 
   // With no "anchor" set, the card opens on whichever side of the pin has room
   box.className = "card";
-  new maplibregl.Popup({ offset: 10, maxWidth: "none" })
+  card?.remove();
+  card = new maplibregl.Popup({ offset: 16, maxWidth: "none" })
     .setLngLat([place.lng, place.lat]).setDOMContent(box).addTo(map);
 }
 
-// One tick box per category
-function buildSidebar() {
-  for (const c of categories) {
-    const row = document.createElement("label");
-    row.innerHTML = `<input type="checkbox" checked><span class="dot"></span><span></span><span class="count"></span>`;
-    const [box, dot, name, counter] = row.children;
-    dot.style.background = c.color;
-    name.textContent = c.name;
-    box.onchange = () => {
-      box.checked ? switchedOff.delete(c.name) : switchedOff.add(c.name);
-      render();
-    };
-    c.counter = counter;
-    $("categories").append(row);
-  }
+// For places picked from the list. The map only moves if the pin can't be seen.
+function showPlace(id) {
+  const place = places.find(p => p.id === id);
+  const phone = innerWidth <= 600;
+  if (phone) { listOpen = false; render(); }   // make room to see the map
+  openPopup(id);
+
+  const pin = map.project([place.lng, place.lat]);
+  const panel = $("panel").getBoundingClientRect();
+  const { clientWidth: width, clientHeight: height } = map.getContainer();
+  const cardHeight = card.getElement().offsetHeight;
+
+  const offScreen = pin.x < 20 || pin.x > width - 20 || pin.y < 20 || pin.y > height - 20;
+  const covered = phone ? pin.y < panel.bottom || pin.y > height - cardHeight
+                        : pin.x < panel.right && pin.y < panel.bottom;
+  if (!offScreen && !covered) return;
+
+  const x = phone ? width / 2 : (panel.right + width) / 2;
+  const y = phone ? (panel.bottom + height - cardHeight) / 2 : height * 0.65;
+  map.easeTo({ center: [place.lng, place.lat], offset: [x - width / 2, y - height / 2] });
 }
-$("hideVisited").onchange = render;
 
 // ===== 4. SYNC LINK =====
 // The link is this page's address followed by something like #t=c
@@ -290,29 +436,45 @@ $("copyLink").onclick = async () => {
     await navigator.clipboard.writeText(link);
     say(`Copied a link with ${visited.size} ticks.`);
   } catch {
+    $("pasteRow").hidden = false;
     $("pasteBox").value = link;
     $("pasteBox").select();
-    say("Couldn't copy automatically. Copy the link from the box.");
+    say("Couldn't copy automatically. Copy the link from the box.", true);
   }
 };
+$("showPaste").onclick = () => {
+  $("pasteRow").hidden = !$("pasteRow").hidden;
+  if (!$("pasteRow").hidden) $("pasteBox").focus();
+};
 $("addTicks").onclick = () => {
-  addTicks($("pasteBox").value);
-  $("pasteBox").value = "";
+  const link = $("pasteBox").value;
+  addTicks(link);
+  if (link.includes("#t=")) {
+    $("pasteBox").value = "";
+    $("pasteRow").hidden = true;
+  }
 };
 
-loadPlaces().then(checkAddress);
+const placesLoaded = loadPlaces();
+placesLoaded.then(checkAddress);
 
-map.on("load", () => {
+map.on("load", async () => {
+  await placesLoaded;
+  // "pin:" alone is the grey pin for a category that isn't in the list
+  for (const c of [...categories, { ...categoryOf(), name: "" }]) {
+    map.addImage("pin:" + c.name, await drawPin(c), { pixelRatio: 64 / 28 });   // 28 = size on screen
+  }
   map.addSource("places", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-  const fade = ["case", ["get", "visited"], 0.3, 1];
   map.addLayer({
-    id: "places", type: "circle", source: "places",
-    paint: {
-      "circle-color": ["get", "color"], "circle-radius": 7, "circle-opacity": fade,
-      "circle-stroke-color": "#14232b", "circle-stroke-width": 1.5, "circle-stroke-opacity": fade,
-    },
+    id: "places", type: "symbol", source: "places",
+    layout: { "icon-image": ["get", "pin"], "icon-allow-overlap": true, "icon-ignore-placement": true },
+    paint: { "icon-opacity": ["case", ["get", "visited"], 0.35, 1] },
   });
-  map.on("click", "places", e => openPopup(e.features[0].properties.id));
+  map.on("click", "places", e => {
+    // Where pins overlap, open the one whose middle is closest to the click
+    const away = f => { const p = map.project(f.geometry.coordinates); return Math.hypot(p.x - e.point.x, p.y - e.point.y); };
+    openPopup(e.features.sort((a, b) => away(a) - away(b))[0].properties.id);
+  });
   map.on("mouseenter", "places", () => map.getCanvas().style.cursor = "pointer");
   map.on("mouseleave", "places", () => map.getCanvas().style.cursor = "");
   render();

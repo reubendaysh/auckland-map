@@ -1,10 +1,10 @@
 {
-  "rules": "Give every place its own id number. Never change or reuse one, or old ticks will point at the wrong place. wikipedia is optional: an article title, to show its main photo.",
+  "rules": "Give every place its own id number. Never change or reuse one, or old ticks will point at the wrong place. wikipedia is optional: an article title, to show its main photo. icon is a file in the icons folder.",
   "categories": [
-    { "name": "Attractions",         "color": "#e63946" },
-    { "name": "Museums & galleries", "color": "#9d4edd" },
-    { "name": "Lookouts",            "color": "#f77f00" },
-    { "name": "Beaches",             "color": "#ffd60a" }
+    { "name": "Attractions",         "color": "#e63946", "icon": "star.svg" },
+    { "name": "Museums & galleries", "color": "#9d4edd", "icon": "museum.svg" },
+    { "name": "Lookouts",            "color": "#f77f00", "icon": "observation-tower.svg" },
+    { "name": "Beaches",             "color": "#ffd60a", "icon": "beach.svg" }
   ],
   "places": [
     { "id": 1, "name": "Sky Tower",                    "category": "Attractions",         "lat": -36.8485, "lng": 174.7622, "wikipedia": "Sky Tower (Auckland)" },
