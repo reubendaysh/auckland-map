@@ -405,7 +405,7 @@ function render() {
 
   $("section").hidden = !listOpen;
   const order = p => categories.findIndex(c => c.name === p.category);
-  $("list").replaceChildren(...[...shown].sort((a, b) => order(a) - order(b)).map(listRow));
+  $("list").replaceChildren(...[...shown].sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name)).map(listRow));
 }
 $("hideVisited").onchange = render;
 $("search").oninput = () => {
