@@ -37,6 +37,8 @@ FOOD = {"cafe", "restaurant", "fast_food", "bar", "pub", "ice_cream", "food_cour
 FOOD_SHOPS = {"bakery", "pastry", "confectionery", "chocolate", "deli", "winery", "wine"}
 MAKERS = {"brewery", "winery", "distillery"}
 KINDS = {"cafe": "Café", "fast_food": "Takeaway"}
+FUN = {"miniature_golf", "bowling_alley", "escape_game", "ice_rink", "trampoline_park", "amusement_arcade"}
+SPORTS = {"karting", "climbing", "laser_tag", "paintball"}
 CHAIN_SIZE = 5   # this many food places sharing a name counts as a chain
 
 
@@ -52,13 +54,14 @@ def category_of(tags):
     if tags.get("waterway") == "waterfall": return "Waterfalls"
     if tags.get("route") in ("hiking", "foot"): return "Walks & parks"
     if "Regional Park" in tags.get("name", "") and ("leisure" in tags or "boundary" in tags): return "Walks & parks"
-    if tags.get("leisure") == "garden": return "Gardens"
+    if tags.get("leisure") == "garden" or tags.get("natural") == "volcano": return "Gardens & volcanoes"
+    if tags.get("leisure") in FUN or tags.get("sport") in SPORTS or amenity in ("cinema", "theatre"): return "Attractions"
     if tourism == "camp_site": return "Campsites"
     if tags.get("leisure") in ("park", "nature_reserve"): return "Walks & parks"
     if historic in ("memorial", "monument"): return "Memorials"
     if tourism == "artwork": return "Public art"
     if amenity == "library": return "Libraries"
-    if tourism in ("zoo", "aquarium", "theme_park"): return "Attractions"
+    if tourism in ("zoo", "aquarium"): return "Attractions"
     if tourism in ("museum", "gallery"): return "Museums & galleries"
     if tourism == "viewpoint": return "Lookouts"
     if historic: return "Historic sites"
@@ -70,6 +73,12 @@ def category_of(tags):
 
 def kind_of(tags):
     """The more exact type shown on the card, such as Café or Statue."""
+    if tags.get("natural") == "volcano":
+        return "Volcano"
+    for value in (tags.get("leisure") if tags.get("leisure") in FUN else None,
+                  tags.get("sport") if tags.get("sport") in SPORTS else None):
+        if value:
+            return value.replace("_", " ").capitalize()
     if tags.get("leisure") in ("park", "nature_reserve"):
         return "Park" if tags["leisure"] == "park" else "Nature reserve"
     if is_food(tags):
@@ -91,11 +100,12 @@ def kind_of(tags):
 def junk(tags, category):
     """Entries that match a category but aren't worth collecting."""
     name = plain(tags.get("name", ""))
-    words = {"Gardens": ("community", "vegetable", "compost", "trial garden", "plant ideas"),
+    words = {"Gardens & volcanoes": ("community", "vegetable", "compost", "trial garden", "plant ideas"),
              "Libraries": ("toy library",), "Walks & parks": ("kayak",)}.get(category, ())
     short = 2 if category == "Food & drink" else 3   # there are real cafés called M2 and O3
     return (len(name) < short or tags.get("shop") == "vacant" or name in ("lookout", "art gallery")
-            or tags.get("attraction") == "amusement_ride" or tags.get("access") == "private"
+            or tags.get("attraction") == "amusement_ride" or tags.get("access") in ("private", "no")
+            or tags.get("tourism") == "theme_park" or tags.get("leisure") == "water_park"
             or any(w in name for w in words))
 
 
