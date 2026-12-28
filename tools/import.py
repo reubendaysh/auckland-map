@@ -106,6 +106,7 @@ def junk(tags, category):
     return (len(name) < short or tags.get("shop") == "vacant" or name in ("lookout", "art gallery")
             or tags.get("attraction") == "amusement_ride" or tags.get("access") in ("private", "no")
             or tags.get("tourism") == "theme_park" or tags.get("leisure") == "water_park"
+            or tags.get("natural") == "cliff" or tags.get("landuse") == "construction"
             or any(w in name for w in words))
 
 
