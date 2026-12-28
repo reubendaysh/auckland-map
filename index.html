@@ -59,6 +59,7 @@
   .row .distance { flex-shrink: 0; font-size: 12px; opacity: .6; font-variant-numeric: tabular-nums; }
   .row.done .name { opacity: .5; }
   input[type=checkbox] { accent-color: var(--pink); }
+  #showHidden { align-self: flex-start; padding: 0; background: none; border: 0; color: inherit; font: inherit; font-size: 13px; opacity: .75; text-decoration: underline; cursor: pointer; }
   label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 
   /* ----- Sync buttons, bottom left ----- */
@@ -87,6 +88,7 @@
   .card button { font: inherit; padding: 6px 10px; margin-top: 8px; cursor: pointer; background: #f2f2f6; color: #1d1d28; border: 0; border-radius: 2px; }
   .card strong { margin-top: 10px; }
   .card > strong:first-child { margin: 0 24px 6px 0; }
+  .card button.hide { margin-left: 6px; background: none; color: var(--text); border: 1px solid var(--line); }
   .card button.row { margin: 0; padding: 6px 0; background: none; color: var(--text); }
   .card button.back { display: block; padding: 4px 0; background: none; color: var(--text); font-size: 12px; }
   .card .gmaps { margin-top: 4px; width: fit-content; font-size: 11px; }
@@ -153,6 +155,7 @@
     <div id="listBox"><div id="list"></div></div>
   </div>
   <label><input type="checkbox" id="hideVisited" checked> Hide visited</label>
+  <button id="showHidden" hidden></button>
 </div>
 
 <div id="sync">
@@ -193,6 +196,8 @@ function save(key, value) {
 let categories = [];
 let places = [];
 const visited = new Set(load("ticks"));   // id numbers of the places you've ticked
+const hidden = new Set(load("hidden"));   // places you never want to see, without ticking them
+let showingHidden = false;                // true while you're looking through them
 
 const ALL = { name: "All places", color: "#f2f4f8", icon: "all.svg" };
 let selected = ALL.name;   // which icon is picked
@@ -384,7 +389,8 @@ function buildTabs() {
 
 // Clicking an icon shows that category. Clicking it again closes or reopens its list.
 function pickTab(name) {
-  listOpen = name === selected && !$("search").value ? !listOpen : true;
+  listOpen = name === selected && !$("search").value && !showingHidden ? !listOpen : true;
+  showingHidden = false;
   $("search").value = "";
   selected = name;
   startListAgain();
@@ -468,10 +474,13 @@ function makeGroups(list) {
 function render() {
   const inTab = p => selected === ALL.name ? !apart.has(p.category) : p.category === selected;
   const wanted = plain($("search").value.trim());   // a search looks in every category
-  const shown = places.filter(p => (wanted ? plain(p.name).includes(wanted) : inTab(p))
-    && !($("hideVisited").checked && visited.has(p.id)));
+  if (!places.some(p => hidden.has(p.id))) showingHidden = false;
+  const kept = places.filter(p => !hidden.has(p.id));       // what the counts are out of
+  const shown = showingHidden ? places.filter(p => hidden.has(p.id) && plain(p.name).includes(wanted))
+    : kept.filter(p => (wanted ? plain(p.name).includes(wanted) : inTab(p))
+      && !($("hideVisited").checked && visited.has(p.id)));
   const known = new Set(categories.map(c => c.name));
-  const main = places.filter(p => !apart.has(p.category));   // what "All places" counts
+  const main = kept.filter(p => !apart.has(p.category));   // what "All places" counts
 
   map.getSource("places")?.setData({
     type: "FeatureCollection",
@@ -492,7 +501,7 @@ function render() {
 
   const tally = list => `${list.filter(p => visited.has(p.id)).length}/${list.length}`;
   for (const c of [ALL, ...categories.filter(c => c.tab)]) {
-    const own = c === ALL ? main : places.filter(p => p.category === c.name);
+    const own = c === ALL ? main : kept.filter(p => p.category === c.name);
     c.counter.textContent = tally(own);
     c.tab.setAttribute("aria-pressed", selected === c.name);
     if (selected === c.name) {
@@ -501,11 +510,19 @@ function render() {
     }
   }
   $("total").textContent = ["Visited " + tally(main), ...categories.filter(c => c.separate)
-    .map(c => c.name.split(" ")[0] + " " + tally(places.filter(p => p.category === c.name)))].join("\n");
+    .map(c => c.name.split(" ")[0] + " " + tally(kept.filter(p => p.category === c.name)))].join("\n");
   if (wanted) {
     $("sectionName").textContent = shown.length ? "Search results" : "Nothing found";
     $("sectionCount").textContent = shown.length;
   }
+
+  if (showingHidden) {
+    $("sectionName").textContent = "Hidden places";
+    $("sectionCount").textContent = shown.length;
+  }
+  const count = places.length - kept.length;
+  $("showHidden").hidden = !count;
+  $("showHidden").textContent = showingHidden ? "‹ Back to the map" : `Hidden places (${count})`;
 
   $("section").hidden = !listOpen;
   // Nearest first if we know where you are, otherwise by category then name
@@ -519,6 +536,14 @@ function render() {
   showMore();
 }
 $("hideVisited").onchange = render;
+$("showHidden").onclick = () => {
+  showingHidden = !showingHidden;
+  listOpen = true;
+  $("search").value = "";
+  startListAgain();
+  card?.remove();
+  render();
+};
 const startListAgain = () => { listLength = BATCH; $("list").scrollTop = 0; };
 $("search").oninput = () => {
   startListAgain();
@@ -686,6 +711,16 @@ function openPopup(id) {
   };
 
 
+  const hide = add("button", hidden.has(id) ? "Unhide this place" : "Hide this place");
+  hide.className = "hide";
+  hide.onclick = e => {
+    e.stopPropagation();
+    hidden.has(id) ? hidden.delete(id) : hidden.add(id);
+    save("hidden", [...hidden]);
+    card.remove();
+    render();
+  };
+
   const group = groupOf.get(id);
   if (group?.length > 1) {
     const back = add("button", `‹ All ${group.length} places here`);
@@ -771,12 +806,16 @@ function unpack(text) {                       // text -> id numbers
 
 // Opening or pasting a link ADDS its ticks to the ones already saved here
 function addTicks(link) {
-  const text = link.split("#t=")[1]?.match(/^[0-9A-Za-z_-]+/)?.[0];
-  if (!text) return say("No ticks found in that link.");
+  const text = link.split("#t=")[1]?.match(/^[0-9A-Za-z_-]*/)[0];
+  if (text === undefined || !(text || link.includes("&h="))) return say("No ticks found in that link.");
   const before = visited.size;
   unpack(text).forEach(id => visited.add(id));
   save("ticks", [...visited]);
-  say(`Sync link loaded: ${visited.size - before} new ticks.`);
+  const more = link.split("&h=")[1]?.match(/^[0-9A-Za-z_-]+/)?.[0];
+  const wasHidden = hidden.size;
+  if (more) unpack(more).forEach(id => hidden.add(id));
+  save("hidden", [...hidden]);
+  say(`Sync link loaded: ${visited.size - before} new ticks, ${hidden.size - wasHidden} newly hidden.`);
   render();
 }
 
@@ -789,10 +828,10 @@ function checkAddress() {
 window.onhashchange = checkAddress;   // link opened in a tab that's already here
 
 $("copyLink").onclick = async () => {
-  const link = location.origin + location.pathname + "#t=" + pack(visited);
+  const link = location.origin + location.pathname + "#t=" + pack(visited) + (hidden.size ? "&h=" + pack(hidden) : "");
   try {
     await navigator.clipboard.writeText(link);
-    say(`Copied a link with ${visited.size} ticks.`);
+    say(`Copied a link with ${visited.size} ticks and ${hidden.size} hidden places.`);
   } catch {
     $("pasteRow").hidden = false;
     $("pasteBox").value = link;
