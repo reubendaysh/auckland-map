@@ -221,7 +221,6 @@
     {"id": 202, "name": "68 Upper Queen St Graffiti", "category": "Public art", "lat": -36.86184, "lng": 174.75961, "osm": "node/14375996771", "kind": "Graffiti"},
     {"id": 203, "name": "88.5﻿° ARC × 8", "category": "Public art", "lat": -36.51879, "lng": 174.43753, "osm": "way/788711817", "kind": "Sculpture"},
     {"id": 204, "name": ":O Graffiti", "category": "Public art", "lat": -36.8789, "lng": 174.85555, "osm": "node/14376241348", "kind": "Graffiti"},
-    {"id": 205, "name": "[DEMOLISHED] 312-316 Graffiti", "category": "Public art", "lat": -36.8515, "lng": 174.76439, "osm": "node/14376067541", "kind": "Graffiti"},
     {"id": 206, "name": "A Decade of Rain", "category": "Public art", "lat": -36.78369, "lng": 175.00558, "osm": "way/1221609524", "kind": "Sculpture", "wikidata": "Q123353020"},
     {"id": 207, "name": "A Fold in the Field", "category": "Public art", "lat": -36.51424, "lng": 174.43639, "osm": "relation/14943710", "kind": "Installation"},
     {"id": 208, "name": "A Māori Figure in a Kaitaka Cloak", "category": "Public art", "lat": -36.84336, "lng": 174.76708, "osm": "node/9748235842", "wikipedia": "A Māori Figure in a Kaitaka Cloak", "kind": "Statue", "wikidata": "Q108629045"},
