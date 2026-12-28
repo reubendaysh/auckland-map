@@ -55,13 +55,12 @@ def category_of(tags):
     if tags.get("route") in ("hiking", "foot"): return "Walks & parks"
     if "Regional Park" in tags.get("name", "") and ("leisure" in tags or "boundary" in tags): return "Walks & parks"
     if tags.get("leisure") == "garden" or tags.get("natural") == "volcano": return "Gardens & volcanoes"
-    if tags.get("leisure") in FUN or tags.get("sport") in SPORTS or amenity in ("cinema", "theatre"): return "Attractions"
     if tourism == "camp_site": return "Campsites"
     if tags.get("leisure") in ("park", "nature_reserve"): return "Walks & parks"
     if historic in ("memorial", "monument"): return "Memorials"
     if tourism == "artwork": return "Public art"
     if amenity == "library": return "Libraries"
-    if tourism in ("zoo", "aquarium"): return "Attractions"
+    if tourism in ("zoo", "aquarium"): return "Paid experiences"
     if tourism in ("museum", "gallery"): return "Museums & galleries"
     if tourism == "viewpoint": return "Lookouts"
     if historic: return "Historic sites"
@@ -103,7 +102,10 @@ def junk(tags, category):
     words = {"Gardens & volcanoes": ("community", "vegetable", "compost", "trial garden", "plant ideas"),
              "Libraries": ("toy library",), "Walks & parks": ("kayak",)}.get(category, ())
     short = 2 if category == "Food & drink" else 3   # there are real cafés called M2 and O3
-    return (len(name) < short or tags.get("shop") == "vacant" or name in ("lookout", "art gallery")
+    # places that charge are left out; the few worth it are added to Paid experiences by hand
+    paid = (tags.get("leisure") in FUN or tags.get("sport") in SPORTS
+            or tags.get("amenity") in ("cinema", "theatre") or tags.get("tourism") == "zoo")
+    return (paid or len(name) < short or tags.get("shop") == "vacant" or name in ("lookout", "art gallery")
             or tags.get("attraction") == "amusement_ride" or tags.get("access") in ("private", "no")
             or tags.get("tourism") == "theme_park" or tags.get("leisure") == "water_park"
             or tags.get("natural") == "cliff" or tags.get("landuse") == "construction"
