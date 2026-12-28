@@ -91,6 +91,11 @@
   .card button.hide { margin-left: 6px; background: none; color: var(--text); border: 1px solid var(--line); }
   .card button.row { margin: 0; padding: 6px 0; background: none; color: var(--text); }
   .card button.back { display: block; padding: 4px 0; background: none; color: var(--text); font-size: 12px; }
+  .card .suburb { font-size: 12px; opacity: .7; }
+  @media (min-width: 601px) {
+    .maplibregl-popup.docked { top: auto; left: auto; right: 60px; bottom: 40px; transform: none !important; }
+    .maplibregl-popup.docked .maplibregl-popup-tip { display: none; }
+  }
   .card .gmaps { margin-top: 4px; width: fit-content; font-size: 11px; }
   /* the photo sits across the very top of the card, edge to edge */
   .photo { position: relative; display: flex; align-items: center; justify-content: center; height: 140px; margin: -14px -16px 0; background: #15151f; font-size: 12px; text-align: center; overflow: hidden; }
@@ -128,7 +133,8 @@
     #tabs::-webkit-scrollbar { display: none; }
     .tab { flex: 0 0 calc((100% - 24px) / 6.5); padding: 6px 0 2px; }
     h1 { font-size: 18px; white-space: nowrap; }
-    #total { white-space: pre; text-align: right; line-height: 1.25; }
+    #total { white-space: pre; text-align: right; line-height: 1.2; font-size: 12px; }
+    #panel > label { font-size: 13px; }
     #sync { left: 8px; bottom: 10px; }
     .maplibregl-ctrl-bottom-right { z-index: 3; }   /* the opened credits go over the sync buttons */
     .maplibregl-ctrl-group:has(.maplibregl-ctrl-zoom-in) { display: none; }   /* pinch to zoom instead */
@@ -155,6 +161,7 @@
     <div id="listBox"><div id="list"></div></div>
   </div>
   <label><input type="checkbox" id="hideVisited" checked> Hide visited</label>
+  <label><input type="checkbox" id="showSuburbs" checked> Show suburbs</label>
   <button id="showHidden" hidden></button>
 </div>
 
@@ -198,12 +205,15 @@ let places = [];
 const visited = new Set(load("ticks"));   // id numbers of the places you've ticked
 const hidden = new Set(load("hidden"));   // places you never want to see, without ticking them
 let showingHidden = false;                // true while you're looking through them
+let suburbs = [];                         // suburb outlines, from suburbs.json
+let spread = [];                          // ids of a shared pin that's been opened out
 
 const ALL = { name: "All places", color: "#f2f4f8", icon: "all.svg" };
 let selected = ALL.name;   // which icon is picked
 let apart = new Set();     // categories left out of "All places", with their own total
 let listOpen = false;      // is its list of places showing?
 let card;                  // the card that's open on the map
+let current;               // id of the place whose card is open
 let you = null;            // your position, once location is on
 const BATCH = 100;         // rows are added to the list this many at a time, so it stays quick
 let listLength = BATCH;    // how many rows are in the list so far
@@ -221,11 +231,127 @@ async function loadPlaces() {
     places = data.places;
     const repeated = new Set(places.map(p => p.id)).size < places.length;
     say(repeated ? "Two places in places.json have the same id." : "", repeated);
+    await loadSuburbs();
     buildTabs();
     render();
   } catch (error) {
     say("Couldn't load places.json: " + error.message, true);
   }
+}
+
+// ----- Suburbs -----
+// The map still works if this file is missing; there are just no suburbs.
+async function loadSuburbs() {
+  try {
+    const response = await fetch("suburbs.json", { cache: "no-cache" });
+    suburbs = (await response.json()).features;
+  } catch { return; }
+  for (const [i, s] of suburbs.entries()) {
+    s.id = i;
+    const points = s.geometry.coordinates.flat(2);
+    const x = points.map(p => p[0]), y = points.map(p => p[1]);
+    s.box = [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)];
+    s.middle = [(s.box[0] + s.box[2]) / 2, (s.box[1] + s.box[3]) / 2];
+  }
+  for (const p of places) p.suburb = findSuburb(p);
+}
+
+function inRing(x, y, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [ax, ay] = ring[i], [bx, by] = ring[j];
+    if ((ay > y) !== (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) inside = !inside;
+  }
+  return inside;
+}
+
+// The suburb a place is in. Beaches and the like can sit just off the edge of the
+// land, so those go to the closest suburb within about 1 km.
+function findSuburb(p) {
+  const near = (s, spare) => p.lng >= s.box[0] - spare && p.lng <= s.box[2] + spare
+    && p.lat >= s.box[1] - spare && p.lat <= s.box[3] + spare;
+  for (const s of suburbs) {
+    if (near(s, 0) && s.geometry.coordinates.some(([outer, ...holes]) =>
+      inRing(p.lng, p.lat, outer) && !holes.some(h => inRing(p.lng, p.lat, h)))) return s;
+  }
+  let best = null, least = 1000;
+  for (const s of suburbs.filter(s => near(s, 0.012))) {
+    for (const [lng, lat] of s.geometry.coordinates.flat(2)) {
+      const away = metres(p, lat, lng);
+      if (away < least) { best = s; least = away; }
+    }
+  }
+  return best;
+}
+
+// Ticks towards each suburb. Food and paid places are extras, so they don't count.
+function suburbProgress() {
+  const extra = new Set(categories.filter(c => c.separate || c.bonus).map(c => c.name));
+  const progress = new Map();
+  for (const p of places) {
+    if (!p.suburb || hidden.has(p.id) || extra.has(p.category)) continue;
+    const entry = progress.get(p.suburb) || progress.set(p.suburb, { done: 0, all: 0 }).get(p.suburb);
+    entry.all++;
+    if (visited.has(p.id)) entry.done++;
+  }
+  return progress;
+}
+
+function drawSuburbs(progress) {
+  if (!map.getSource("suburbs")) return;
+  for (const s of suburbs) {
+    const { done = 0, all = 0 } = progress.get(s) || {};
+    map.setFeatureState({ source: "suburbs", id: s.id }, { share: all ? done / all : 0, complete: all > 0 && done === all });
+  }
+  map.getSource("suburb-names").setData({
+    type: "FeatureCollection",
+    features: [...progress].map(([s, { done, all }]) => ({
+      type: "Feature", geometry: { type: "Point", coordinates: s.middle },
+      properties: { label: `${s.properties.name}\n${done === all ? "COMPLETE" : done + "/" + all}` },
+    })),
+  });
+  const show = $("showSuburbs").checked ? "visible" : "none";
+  for (const layer of ["suburb-fill", "suburb-edge", "suburb-names"]) map.setLayoutProperty(layer, "visibility", show);
+}
+
+function addSuburbLayers() {
+  map.addSource("suburbs", { type: "geojson", data: { type: "FeatureCollection", features: suburbs.map(s =>
+    ({ type: "Feature", id: s.id, properties: {}, geometry: s.geometry })) },
+    attribution: "Suburbs: LINZ, CC BY 4.0" });
+  map.addSource("suburb-names", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  const complete = ["boolean", ["feature-state", "complete"], false];
+  map.addLayer({ id: "suburb-fill", type: "fill", source: "suburbs", paint: {
+    "fill-color": ["case", complete, "#ffc53d", "#f0559d"],
+    "fill-opacity": ["case", complete, 0.45, ["*", 0.3, ["number", ["feature-state", "share"], 0]]],
+  } });
+  map.addLayer({ id: "suburb-edge", type: "line", source: "suburbs", paint: {
+    "line-color": ["case", complete, "#e0a100", "#c0508c"],
+    "line-width": ["case", complete, 2.5, 1], "line-opacity": ["case", complete, 1, 0.55],
+  } });
+  map.addLayer({ id: "suburb-names", type: "symbol", source: "suburb-names", minzoom: 11.5,
+    layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Bold"], "text-size": 12 },
+    paint: { "text-color": "#ffffff", "text-halo-color": "#2b2a40", "text-halo-width": 1.6 },
+  });
+}
+
+// ----- A shared pin, opened out to show where each place really is -----
+function spreadOut(group) {
+  spread = group.map(p => p.id);
+  render();
+}
+
+// Moves the map so the opened-out places sit in the part that isn't covered
+function frame(group) {
+  const phone = innerWidth <= 600;
+  const panel = $("panel").getBoundingClientRect();
+  const cardBox = card.getElement().querySelector(".maplibregl-popup-content").getBoundingClientRect();
+  const { clientWidth: width, clientHeight: height } = map.getContainer();
+  const padding = phone ? { top: panel.bottom + 45, bottom: cardBox.height + 20, left: 45, right: 45 }
+                        : { top: 70, bottom: 60, left: panel.right + 40, right: cardBox.width + 90 };
+  if (height - padding.top - padding.bottom < 60) { padding.top = 60; padding.bottom = height * 0.55; }
+  const bounds = new maplibregl.LngLatBounds();
+  for (const p of group) bounds.extend([p.lng, p.lat]);
+  map.fitBounds(bounds, { padding, maxZoom: 18, duration: 600 });
 }
 
 // ===== 3. THE MAP AND PANEL =====
@@ -482,9 +608,23 @@ function render() {
   const known = new Set(categories.map(c => c.name));
   const main = kept.filter(p => !apart.has(p.category));   // what "All places" counts
 
+  const opened = new Set(spread);
+  // while a pin is opened out, every other pin steps back
+  for (const layer of ["places", "dots"]) {
+    if (map.getLayer(layer)) map.setLayoutProperty(layer, "visibility", spread.length ? "none" : "visible");
+  }
+  map.getSource("members")?.setData({
+    type: "FeatureCollection",
+    features: kept.filter(p => opened.has(p.id)).map(p => ({
+      type: "Feature", geometry: { type: "Point", coordinates: [p.lng, p.lat] },
+      properties: { id: p.id, pin: "pin:" + (known.has(p.category) ? p.category : "") + ":1",
+        visited: visited.has(p.id), current: p.id === current },
+    })),
+  });
+
   map.getSource("places")?.setData({
     type: "FeatureCollection",
-    features: makeGroups(shown).map(group => {
+    features: makeGroups(shown.filter(p => !opened.has(p.id))).map(group => {
       const main = group[0];
       return {
         type: "Feature",
@@ -509,8 +649,12 @@ function render() {
       $("sectionCount").textContent = tally(own);
     }
   }
+  const progress = suburbProgress();
+  const finished = [...progress.values()].filter(s => s.done === s.all).length;
   $("total").textContent = ["Visited " + tally(main), ...categories.filter(c => c.separate)
-    .map(c => c.name.split(" ")[0] + " " + tally(kept.filter(p => p.category === c.name)))].join("\n");
+    .map(c => c.name.split(" ")[0] + " " + tally(kept.filter(p => p.category === c.name))),
+    ...(progress.size ? [`Suburbs ${finished}/${progress.size}`] : [])].join("\n");
+  drawSuburbs(progress);
   if (wanted) {
     $("sectionName").textContent = shown.length ? "Search results" : "Nothing found";
     $("sectionCount").textContent = shown.length;
@@ -536,6 +680,7 @@ function render() {
   showMore();
 }
 $("hideVisited").onchange = render;
+$("showSuburbs").onchange = render;
 $("showHidden").onclick = () => {
   showingHidden = !showingHidden;
   listOpen = true;
@@ -682,8 +827,17 @@ const CARD_OFFSET = {
   left: [16, -17], right: [-16, -17],
 };
 
+function nameSuburb(line) {
+  const place = places.find(p => p.id === Number(line.dataset.place));
+  const entry = suburbProgress().get(place.suburb);
+  line.textContent = place.suburb.properties.name + (entry ? ` · ${entry.done}/${entry.all} visited` : "");
+}
+
 function openPopup(id) {
   const place = places.find(p => p.id === id);
+  if (!spread.includes(id)) spread = [];
+  current = id;
+  render();
   const box = document.createElement("div");
   // textContent (not innerHTML) so a place's name can't run code
   const add = (tag, text) => box.appendChild(Object.assign(document.createElement(tag), { textContent: text }));
@@ -698,6 +852,12 @@ function openPopup(id) {
   details.dataset.about = [place.category, place.kind].filter(Boolean).join(" · ");
   details.dataset.place = place.id;
   describe(details);
+  if (place.suburb) {
+    const line = add("div", "");
+    line.className = "suburb";
+    line.dataset.place = place.id;
+    nameSuburb(line);
+  }
   if (/^https?:/.test(place.website)) Object.assign(add("a", "Website"), { href: place.website, target: "_blank" });
 
   const button = add("button", "");
@@ -708,6 +868,8 @@ function openPopup(id) {
     save("ticks", [...visited]);
     relabel();
     render();
+    const line = box.querySelector(".suburb");
+    if (line) nameSuburb(line);
   };
 
 
@@ -721,17 +883,21 @@ function openPopup(id) {
     render();
   };
 
-  const group = groupOf.get(id);
+  const group = spread.length ? places.filter(p => spread.includes(p.id)) : groupOf.get(id);
   if (group?.length > 1) {
     const back = add("button", `‹ All ${group.length} places here`);
     back.className = "back";
     back.onclick = e => { e.stopPropagation(); openGroup(group); };
   }
   showCard(place, box);
+  if (spread.length) frame(group);   // this card is taller, so make room for it
 }
 
 // The card for a pin that several places share
 function openGroup(group) {
+  current = null;
+  if (innerWidth <= 600) listOpen = false;   // make room to see the map
+  spreadOut(group);
   const box = document.createElement("div");
   const title = Object.assign(document.createElement("strong"), { textContent: group.length + " places here" });
   const rows = group.map(place => {
@@ -751,14 +917,23 @@ function openGroup(group) {
   };
   box.append(title, ...rows, button);
   showCard(group[0], box);
+  frame(group);
 }
 
 function showCard(place, box) {
   // With no "anchor" set, the card opens on whichever side of the pin has room
   box.className = "card";
-  card?.remove();
-  card = new maplibregl.Popup({ offset: CARD_OFFSET, maxWidth: "none" })
-    .setLngLat([place.lng, place.lat]).setDOMContent(box).addTo(map);
+  const old = card;
+  // an opened-out pin's card is "docked" in the corner, out of the way of the pins
+  const popup = card = new maplibregl.Popup({ offset: CARD_OFFSET, maxWidth: "none", className: spread.length ? "docked" : "" })
+    .setLngLat([place.lng, place.lat]).setDOMContent(box);
+  popup.on("close", () => {
+    if (card !== popup) return;                      // just being swapped for another card
+    card = null;
+    if (spread.length) { spread = []; render(); }
+  });
+  old?.remove();
+  popup.addTo(map);
 }
 
 // For places picked from the list. The map only moves if the pin can't be seen.
@@ -863,6 +1038,7 @@ map.on("load", async () => {
       map.addImage(`pin:${c.name}:${count}`, await drawPin(c, count), { pixelRatio: 64 / 30 });   // 30 = width on screen
     }
   }
+  if (suburbs.length) addSuburbLayers();
   map.addSource("places", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
   // A dot for every place, sitting behind where its pin goes. Where there's no room
   // for the pin, the map leaves it out and the dot is what you see.
@@ -883,7 +1059,21 @@ map.on("load", async () => {
     },
     paint: { "icon-opacity": ["case", ["get", "visited"], 0.35, 1] },
   });
+  // the places of an opened-out pin, always all drawn, the chosen one bigger
+  map.addSource("members", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  map.addLayer({
+    id: "members", type: "symbol", source: "members",
+    layout: {
+      "icon-image": ["get", "pin"], "icon-anchor": "bottom", "icon-allow-overlap": true, "icon-ignore-placement": true,
+      "icon-size": ["case", ["get", "current"], 1.4, 1], "symbol-sort-key": ["case", ["get", "current"], 1, 0],
+    },
+    paint: { "icon-opacity": ["case", ["all", ["get", "visited"], ["!", ["get", "current"]]], 0.45, 1] },
+  });
+  map.on("click", "members", e => openPopup(e.features.at(-1).properties.id));
+  map.on("mouseenter", "members", () => map.getCanvas().style.cursor = "pointer");
+  map.on("mouseleave", "members", () => map.getCanvas().style.cursor = "");
   map.on("click", ["places", "dots"], e => {
+    if (map.queryRenderedFeatures(e.point, { layers: ["members"] }).length) return;
     // Where pins overlap, open the one whose middle is closest to the click
     const away = f => { const p = map.project(f.geometry.coordinates); return Math.hypot(p.x - e.point.x, p.y - 17 - e.point.y); };   // 17: middle of the pin is above its tip
     const id = e.features.sort((a, b) => away(a) - away(b))[0].properties.id;
